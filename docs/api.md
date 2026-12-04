@@ -1,0 +1,71 @@
+# API Reference
+
+OpenAPI UI at `/docs`.
+
+## Admin (header `X-API-Key`)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/api/v1/releases` | Multipart upload: `product`, `version`, `hw_revisions` (comma list), `notes`, `min_from_version`, `firmware` (file) |
+| GET | `/api/v1/releases?product=` | List releases |
+| GET | `/api/v1/releases/{id}` | Release detail |
+| PATCH | `/api/v1/releases/{id}` | `status`, `rollout_percent`, `notes` |
+| GET | `/api/v1/releases/{id}/stats` | Distinct devices per status and failure rate |
+| POST | `/api/v1/devices` | Register device → returns `token` once |
+| GET | `/api/v1/devices?product&version` | Inventory |
+| POST | `/api/v1/devices/{id}/rotate-token` | Issue a new token, old one stops working |
+| DELETE | `/api/v1/devices/{id}` | Remove device |
+
+```bash
+curl -X POST localhost:8000/api/v1/releases -H "X-API-Key: $API_KEY" \
+  -F product=sensor-node -F version=1.1.0 -F hw_revisions=revA,revB \
+  -F notes="Fixes watchdog reset" -F firmware=@build/app.bin
+
+curl -X PATCH localhost:8000/api/v1/releases/2 -H "X-API-Key: $API_KEY" \
+  -H "Content-Type: application/json" -d '{"status":"active"}'
+curl -X PATCH localhost:8000/api/v1/releases/2 -H "X-API-Key: $API_KEY" \
+  -H "Content-Type: application/json" -d '{"rollout_percent":10}'
+```
+
+## Device (headers `Authorization: Bearer <token>`, `X-Device-Id: <uid>`)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/device/v1/check` | `{"current_version":"1.0.0","hw_revision":"revA"}` |
+| GET | `/device/v1/firmware/{release_id}` | Image (header `X-Firmware-SHA256`) |
+| POST | `/device/v1/report` | `{"release_id":2,"status":"installed","detail":""}` |
+
+Check response:
+
+```json
+{
+  "update_available": true,
+  "manifest": {
+    "release_id": 2, "product": "sensor-node", "version": "1.1.0",
+    "sha256": "9f2c...", "size_bytes": 98304,
+    "url": "https://ota.example.com/device/v1/firmware/2",
+    "signature": "base64...",
+    "signed_fields": {"product": "sensor-node", "version": "1.1.0", "sha256": "9f2c...",
+                      "size_bytes": 98304, "hw_revisions": ["revA", "revB"],
+                      "min_from_version": null}
+  }
+}
+```
+
+## Public
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/public-key` | `{"algorithm":"Ed25519","public_key":"base64"}` |
+| GET | `/health/live`, `/health/ready` | Health |
+
+## Errors
+
+| Status | When |
+|---|---|
+| 401 | Wrong API key or device credentials |
+| 404 | Unknown resource, or firmware not available to this device |
+| 409 | Duplicate release/device, invalid status transition, rollout change on revoked release |
+| 410 | Blob missing on disk (storage problem) |
+| 422 | Invalid version, empty or oversized image, validation errors |
+| 503 | Signing key missing or invalid |
