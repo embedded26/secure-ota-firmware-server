@@ -13,6 +13,8 @@ curl -s -H "X-API-Key: $API_KEY" localhost:8000/api/v1/releases | jq '.[] | {id,
 |---|---|
 | Release auto-halted | `GET /stats`; collect `detail` messages from events; fix and upload a new version, or resume with `PATCH {"status":"active"}` if the cause was external |
 | Critical bug in an active release | `PATCH {"status":"revoked"}` immediately; publish a fixed higher version |
+| 503 on `/device/v2/check` | The root or target list has expired: no v2 device can update. `trust renew` or `trust rotate`, sign, publish |
+| v2 devices report nothing after a check | They refused the metadata. Compare `GET /api/v2/trust/{product}` with the files in `trust/` |
 | Devices get no update | Check status `active`, `rollout_percent`, `hw_revisions`, `min_from_version`, device `product` and reported `current_version` |
 | 503 on upload or `/public-key` | `OTA_SIGNING_KEY` missing/invalid |
 | 410 on download | Firmware volume lost or not mounted; restore volume backup |
@@ -24,5 +26,25 @@ curl -s -H "X-API-Key: $API_KEY" localhost:8000/api/v1/releases | jq '.[] | {id,
 **Ship a release:** upload (draft) → test on lab devices with a dedicated product name or
 1 % rollout → activate → increase rollout per the playbook in [deployment.md](deployment.md).
 
-**Signing key compromise:** stop the service, generate a new key, re-sign active releases
-(re-upload), and deliver the new public key through the second pinned key slot.
+**Renew before expiry:** the target list lasts 90 days and the root a year by default. Expiry
+stops updates, never running devices. Check `expires` in `GET /api/v2/trust` weekly.
+
+**Revoke a release for good:** set it to `revoked`, then `trust remove-target`, sign and
+publish. The first stops the server, the second also stops a stolen server. If the version
+is already installed somewhere, ship a fixed release with a higher `--security-counter`.
+
+**Replace a key:** `trust rotate` with the new public key, sign the root, publish.
+
+| Key | Command | Then |
+|---|---|---|
+| Online | `rotate --online new.pub.json` | First set `OTA_ONLINE_KEYS=new,old` and restart. Remove the old key after publishing |
+| Release | `rotate --release new.pub.json` | `renew`, sign the targets with the new key, publish both together |
+| Root | `rotate --root a --root b --root c` (the full new list) | Sign with the old threshold *and* the new one |
+
+If a key was stolen, do this at once and check that the target list holds only your releases.
+Devices follow on their next check. Values that the thief pushed too high are forgotten
+together with the key.
+
+**v1 signing key compromise:** devices still on v1 cannot be protected remotely. Move the
+rest of the fleet to v2 as fast as the rollout playbook allows, and revoke v1 releases that
+are not yours.

@@ -11,7 +11,7 @@ from ota_device.store import RecordStore
 MAX_ATTEMPTS = 3
 
 
-class Bricked(Exception):  # noqa: N818 (a final state, not an error to handle)
+class Bricked(Exception):  # a final state, not an error to handle
     """No image may be booted. The tests exist to show that this never happens."""
 
 

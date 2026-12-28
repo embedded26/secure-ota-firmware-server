@@ -76,7 +76,7 @@ class Flash:
             half = len(new) // 2
             new = new[:half] + old[half:]
         elif cut == "bits":
-            rng = random.Random(self.power.operations)  # noqa: S311 (repeatable on purpose)
+            rng = random.Random(self.power.operations)  # repeatable on purpose
             mask = rng.randbytes(len(new))
             new = bytes(o ^ ((o ^ n) & m) for o, n, m in zip(old, new, mask, strict=True))
         self._data[start : start + len(new)] = new

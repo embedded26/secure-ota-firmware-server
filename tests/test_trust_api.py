@@ -522,7 +522,7 @@ def test_database_of_v0_1_0_keeps_its_data(tmp_path):
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{path}"}
 
     def alembic(*args: str) -> None:
-        subprocess.run([sys.executable, "-m", "alembic", *args], env=env, check=True)  # noqa: S603
+        subprocess.run([sys.executable, "-m", "alembic", *args], env=env, check=True)
 
     alembic("upgrade", "0002")
     with sqlite3.connect(path) as con:

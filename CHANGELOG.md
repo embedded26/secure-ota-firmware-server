@@ -5,6 +5,20 @@ All notable changes are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Offline root of trust for updates, as a profile of The Update Framework: root and release
+  keys stay off the server, keys have IDs and successors, and metadata expires.
+- `/device/v2/check` with a signed time bound to the device's nonce, `/device/v2/metadata`,
+  and `/api/v2/trust` for publishing.
+- `./entry.sh trust`, the offline signing tool, and `./entry.sh trust-fleet`, a demo fleet.
+- A simulated device with rollback protection, tested against attacks and against power loss
+  during every flash operation.
+- `update_protocol` in the device list, to see which devices still use v1.
+- Release upload accepts `v1_signature`, so the v1 key can leave the server.
+
+### Changed
+- `OTA_SIGNING_KEY` is needed only while devices use the v1 API. That API is unchanged.
+- Release upload no longer needs `OTA_SIGNING_KEY` for products with trust metadata.
 
 ## [0.1.0] - 2026-12-28
 First tagged release.

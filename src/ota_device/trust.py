@@ -23,7 +23,7 @@ TIME_STEP = 3600
 TIME = "x-ota-time"
 
 
-class Rejected(Exception):  # noqa: N818 (a verdict)
+class Rejected(Exception):  # a verdict
     """The server's answer is not trustworthy or not usable. `reason` is a stable code."""
 
     def __init__(self, reason: str, detail: str = "") -> None:

@@ -88,7 +88,7 @@ is with the *signers*, not with "did the role's key list change": adding a secon
 not reset anything, because files signed by the first one are still valid and could be
 replayed.
 
-Root comes first and its expiry is judged only after this step. Otherwise a stolen online
+Root files come first, and their expiry is judged only after this step. Otherwise a stolen online
 key could make the very root that revokes it look expired.
 
 ## Surviving power loss
@@ -98,10 +98,22 @@ bits. A cut can leave a page half programmed or a sector half erased.
 
 | Data | Method |
 |---|---|
-| Trust state, boot state | Two sectors. A record is written to the older one with a sequence number and a CRC, so the previous record stays intact until the new one is complete |
+| Trust state, boot state | Two copies. A record is written over the older one with a sequence number and a CRC, so the previous record stays intact until the new one is complete |
 | Image | Written to the spare slot; the hash is taken by reading flash back, not from the network buffer |
 | Trial boot | Attempts are counted *before* jumping to the new image, so a crash loop ends in a return to the old one |
 | Security counter | Raised only *after* the new image is confirmed. The other order can brick: a cut in between would leave the old image below the counter and the new one unconfirmed |
+
+## Known limits
+
+- **Online key stolen, device without a clock:** the thief can keep telling the device that
+  nothing is new. They cannot install anything. A device with its own clock notices when the
+  target list expires.
+- **Release key and server taken together:** the attacker can install firmware until the root
+  replaces the key. Firmware they installed can also raise the security counter for good,
+  because fuses do not go back.
+- **The first root is trusted because it was built in.** Protect the build that embeds it.
+- **An interrupted download starts again** from the beginning.
+- **The device is a model.** See the limits in [testing.md](testing.md#limits).
 
 ## Moving a v0.1.0 fleet
 
@@ -124,10 +136,14 @@ for any device that has not moved yet.
 
 ## Prior work
 
-The parts are established: roles and rotation from [TUF](https://theupdateframework.io/specification/),
-release counters and the signed time from [Uptane](https://uptane.org/), counters and trial
-boots from [MCUboot](https://docs.mcuboot.com/design.html), whose simulator also interrupts
-flash operations one by one. [libtufnano](https://foundries.io/insights/blog/foundriesfactory-updating-microcontrollers)
-is a TUF client in C for microcontrollers. What this project adds is described under
-[Testing](testing.md): one harness that interrupts both the metadata and the image path,
-and a comparison with the TUF client's verdicts.
+None of the parts is new. Roles, rotation and recovery come from
+[TUF](https://theupdateframework.io/specification/); release counters, the signed time and
+resetting it with its key from [Uptane](https://uptane.org/docs/2.1.0/deployment/best-practices);
+counters and trial boots from [MCUboot](https://docs.mcuboot.com/design.html), whose simulator
+also interrupts flash operations one by one.
+[libtufnano](https://foundries.io/insights/blog/foundriesfactory-updating-microcontrollers) is
+a TUF client in C for microcontrollers.
+
+What this project adds is the combination in one small system, and the evidence for it in
+[testing.md](testing.md): one harness that interrupts metadata and image storage together,
+and verdicts compared with the TUF client.

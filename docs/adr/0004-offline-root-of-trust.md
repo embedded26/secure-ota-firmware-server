@@ -1,6 +1,6 @@
 # ADR-0004: Offline root of trust, as a profile of TUF
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Extends: [ADR-0001](0001-ed25519-signed-manifests.md)
 

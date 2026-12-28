@@ -6,6 +6,11 @@ flowchart LR
     device_routes[routes/device] --> releases
     device_routes --> deps
     public_routes[routes/public] --> signing
+    trust_routes[routes/trust] --> trust
+    trust_routes --> releases
+    releases --> trust
+    trust --> profile[ota_trust.profile]
+    tool[ota_trust.cli] --> profile
     releases --> signing
     releases --> rollout
     releases --> storage
@@ -24,4 +29,9 @@ flowchart LR
 | `api.routes.admin` | Release and device management, lifecycle transitions |
 | `api.routes.device` | Check, download, report |
 | `api.routes.public` | Public key |
+| `services.trust` | Checks and stores published trust metadata, renews the online part, signs the time |
+| `api.routes.trust` | Publishing for administrators, checks and metadata for v2 devices |
+| `ota_trust` | The TUF profile and the offline signing tool. Reads no server settings |
+| `ota_device` | Simulated device: own metadata verification, power-safe storage, trial boots |
+| `scripts/trust_fleet.py` | Demo fleet on v2 |
 | `scripts/fleet_simulator.py` | Reference device client: verifies signature and digest exactly as firmware should |
