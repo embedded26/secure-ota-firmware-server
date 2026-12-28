@@ -151,6 +151,7 @@ def test_auto_halt_on_failures(client):
     activate(client, rel["id"])
     for i in range(10):
         hdr, _ = register(client, f"dev-{i:04d}")
+        client.post("/device/v1/check", json={"current_version": "1.0.0"}, headers=hdr)
         status = "failed" if i < 4 else "installed"
         client.post(
             "/device/v1/report", headers=hdr, json={"release_id": rel["id"], "status": status}
@@ -191,3 +192,36 @@ def test_duplicate_device_and_validation(client):
         ).status_code
         == 422
     )
+
+
+def test_report_needs_an_offer(client):
+    rel = upload(client)[0].json()
+    hdr, _ = register(client)
+    installed = {"release_id": rel["id"], "status": "installed"}
+
+    def report():
+        return client.post("/device/v1/report", headers=hdr, json=installed).status_code
+
+    def check():
+        res = client.post("/device/v1/check", json={"current_version": "1.0.0"}, headers=hdr)
+        return res.json()["update_available"]
+
+    assert report() == 404  # draft
+    activate(client, rel["id"], percent=0)
+    assert check() is False
+    assert report() == 404  # active, but not rolled out to this device
+    assert client.get("/api/v1/devices").json()[0]["current_version"] == "1.0.0"
+
+    activate(client, rel["id"])
+    assert check() is True
+    client.patch(f"/api/v1/releases/{rel['id']}", json={"status": "paused"})
+    assert report() == 202  # an install already under way can still finish
+
+
+def test_check_ignores_claimed_hardware_revision(client):
+    rel = upload(client, revs="revB")[0].json()
+    activate(client, rel["id"])
+    hdr, _ = register(client, hw="revA")
+    body = {"current_version": "1.0.0", "hw_revision": "revB"}
+    res = client.post("/device/v1/check", json=body, headers=hdr)
+    assert res.json()["update_available"] is False

@@ -21,12 +21,13 @@ def check(
     body: CheckRequest, device: Device = Depends(current_device), db: Session = Depends(get_db)
 ):
     settings = get_settings()
-    hw = body.hw_revision or device.hw_revision
     device.current_version = body.current_version
     db.commit()
-    release = ReleaseService(db, settings).candidate_for(device, body.current_version, hw)
+    service = ReleaseService(db, settings)
+    release = service.candidate_for(device, body.current_version)
     if release is None:
         return CheckResponse(update_available=False)
+    service.record_offer(device, release)
     return CheckResponse(
         update_available=True,
         manifest=Manifest(
@@ -72,7 +73,9 @@ def report(
     body: ReportRequest, device: Device = Depends(current_device), db: Session = Depends(get_db)
 ):
     release = db.get(Release, body.release_id)
-    if release is None or release.product != device.product:
+    service = ReleaseService(db, get_settings())
+    # Paused and revoked releases stay reportable: the device may already be installing.
+    if release is None or not service.was_offered(device, release):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "release not found")
-    ReleaseService(db, get_settings()).record(device, release, body.status, body.detail)
+    service.record(device, release, body.status, body.detail)
     return {"accepted": True}

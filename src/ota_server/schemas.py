@@ -71,7 +71,11 @@ class DeviceCreated(DeviceOut):
 
 class CheckRequest(BaseModel):
     current_version: str
-    hw_revision: str | None = Field(default=None, max_length=32)
+    hw_revision: str | None = Field(
+        default=None,
+        max_length=32,
+        description="Ignored. The server uses the revision the device was registered with.",
+    )
 
     @field_validator("current_version")
     @classmethod

@@ -31,9 +31,9 @@ curl -X PATCH localhost:8000/api/v1/releases/2 -H "X-API-Key: $API_KEY" \
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/device/v1/check` | `{"current_version":"1.0.0","hw_revision":"revA"}` |
+| POST | `/device/v1/check` | `{"current_version":"1.0.0"}`; the server uses the registered `hw_revision` |
 | GET | `/device/v1/firmware/{release_id}` | Image (header `X-Firmware-SHA256`) |
-| POST | `/device/v1/report` | `{"release_id":2,"status":"installed","detail":""}` |
+| POST | `/device/v1/report` | `{"release_id":2,"status":"installed","detail":""}`; 404 unless `/check` offered this release to the device |
 
 Check response:
 

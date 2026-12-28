@@ -83,7 +83,7 @@ class ReleaseService:
         )
         return release
 
-    def candidate_for(self, device: Device, current: str, hw_revision: str) -> Release | None:
+    def candidate_for(self, device: Device, current: str) -> Release | None:
         """Highest active release newer than `current` that this device may install."""
         cur = Version(current)
         releases = self.db.scalars(
@@ -93,11 +93,31 @@ class ReleaseService:
             r
             for r in releases
             if Version(r.version) > cur
-            and hw_revision in r.hw_revisions
+            and device.hw_revision in r.hw_revisions
             and (r.min_from_version is None or cur >= Version(r.min_from_version))
             and rollout.in_rollout(device.device_uid, r.id, r.rollout_percent)
         ]
         return max(eligible, key=lambda r: Version(r.version), default=None)
+
+    def was_offered(self, device: Device, release: Release) -> bool:
+        return (
+            self.db.scalar(
+                select(UpdateEvent.id)
+                .where(
+                    UpdateEvent.device_id == device.id,
+                    UpdateEvent.release_id == release.id,
+                    UpdateEvent.status == "offered",
+                )
+                .limit(1)
+            )
+            is not None
+        )
+
+    def record_offer(self, device: Device, release: Release) -> None:
+        """Remember the first offer. Devices may only report on releases they were offered."""
+        if not self.was_offered(device, release):
+            self.db.add(UpdateEvent(device_id=device.id, release_id=release.id, status="offered"))
+            self.db.commit()
 
     def record(self, device: Device, release: Release, status: str, detail: str) -> None:
         self.db.add(
