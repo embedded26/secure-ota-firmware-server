@@ -204,6 +204,17 @@ def test_online_metadata_is_renewed_in_time(client, vendor, db):
     ).all() == [second]
 
 
+def test_older_snapshots_stay_for_devices_in_the_middle_of_a_check(client, vendor, db):
+    publish(client, vendor)
+    start, versions = dt.datetime.now(dt.UTC).replace(microsecond=0), []
+    for hours in range(0, 240, 30):
+        service = TrustService(db, get_settings(), start + dt.timedelta(hours=hours))
+        service.renew("node")
+        versions.append(service.current("node")["snapshot"].signed.version)
+    stored = select(TrustMetadata.version).where(TrustMetadata.role == "snapshot")
+    assert sorted(db.scalars(stored)) == versions[-5:]
+
+
 def test_versions_continue_after_a_restore_from_backup(client, vendor, db):
     """Devices have seen files that the restored database does not know."""
     publish(client, vendor)
@@ -287,6 +298,34 @@ def test_refuses_target_lists_that_devices_could_not_use(client, vendor):
 
     vendor.release = new_key()
     refuse(client, vendor, "signed by 0/1")
+
+
+def test_fix_after_a_recall_reaches_devices_on_the_recalled_release(client, vendor):
+    headers, _ = register(client)
+    unit = device(vendor)
+    release(client, vendor, "1.1.0", counter=5)
+    publish(client, vendor)
+    unit.power_on(Http(client, headers))
+    assert unit.counter.value == 5
+
+    del vendor.targets.targets["node-1.1.0.bin"]
+    publish(client, vendor, first_root=2)
+    release(client, vendor, "1.2.0", counter=0)
+    refuse(client, vendor, "security counter 0 is below 5", first_root=2)
+    vendor.targets.targets["node-1.2.0.bin"].custom["security_counter"] = 5
+    publish(client, vendor, first_root=2)
+    unit.power_on(Http(client, headers))
+    assert unit.version == "1.2.0"
+
+
+def test_counter_pushed_up_by_a_stolen_release_key_ends_with_the_key(client, vendor):
+    vendor.targets.unrecognized_fields["x-highest-counter"] = profile.MAX_VERSION
+    publish(client, vendor)
+    vendor.targets.unrecognized_fields["x-highest-counter"] = 0
+    release(client, vendor, "1.1.0", counter=1)
+    refuse(client, vendor, "must not go below", first_root=2)
+    vendor.rotate(release=[new_key()])
+    publish(client, vendor, first_root=2)
 
 
 def test_refuses_a_root_that_breaks_the_chain(client, vendor):
@@ -392,8 +431,13 @@ def test_signing_tool_from_keys_to_update(client, monkeypatch, tmp_path, capsys)
     run("sign", "targets", "--key", tmp_path / "rel2.pem")
     run("publish")
     assert unit.power_on(Http(client, headers)) == "up-to-date"
-    run("remove-target", "--version", "1.1.0")
-    assert "1.1.0" not in run("show")
+    fix = ("--image", image, "--hw", "revA", "--version")
+    run("add-target", *fix, "1.2.0", "--security-counter", 5)
+    run("sign", "targets", "--key", tmp_path / "rel2.pem")
+    run("remove-target", "--version", "1.2.0")
+    assert "1.2.0" not in run("show")
+    assert "is below 5" in run("add-target", *fix, "1.3.0", "--security-counter", 4, status=1)
+    assert "security counter 5" in run("add-target", *fix, "1.3.0")
 
 
 SIGNING_KEY = os.environ["OTA_SIGNING_KEY"]

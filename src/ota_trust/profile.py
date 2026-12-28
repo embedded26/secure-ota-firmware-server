@@ -33,6 +33,7 @@ from ota_server.services.semver import Version
 
 PRODUCT = "x-product"
 ISSUED = "x-issued"
+HIGHEST_COUNTER = "x-highest-counter"
 TIME_TYPE = "x-ota-time"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 MAX_VERSION = 2**31 - 1
@@ -230,7 +231,7 @@ def new_targets(product: str, lifetime: timedelta, now: datetime | None = None) 
     issued = now or utcnow()
     return Targets(
         expires=issued + lifetime,
-        unrecognized_fields={PRODUCT: product, ISSUED: format_time(issued)},
+        unrecognized_fields={PRODUCT: product, ISSUED: format_time(issued), HIGHEST_COUNTER: 0},
     )
 
 
@@ -250,12 +251,33 @@ def add_target(
         "min_from_version": min_from_version,
         "security_counter": security_counter,
     }
+    fields = targets.unrecognized_fields
+    fields[HIGHEST_COUNTER] = max(fields[HIGHEST_COUNTER], security_counter)
     targets.targets[name] = target
     return target
 
 
 def highest_counter(targets: Targets) -> int:
-    return max((t.custom["security_counter"] for t in targets.targets.values()), default=0)
+    """Highest counter ever listed, also by targets that have been removed since.
+
+    Devices that installed a removed release keep its counter in their fuses.
+    """
+    return targets.unrecognized_fields[HIGHEST_COUNTER]
+
+
+def check_successor(targets: Targets, previous: Targets) -> None:
+    """Refuse new entries that devices on an earlier release could not install."""
+    highest = highest_counter(previous)
+    if highest_counter(targets) < highest:
+        raise ProfileError(f"{HIGHEST_COUNTER} must not go below {highest}")
+    for name, target in targets.targets.items():
+        counter = target.custom["security_counter"]
+        old = previous.targets.get(name)
+        if counter < highest and (old is None or counter < old.custom["security_counter"]):
+            raise ProfileError(
+                f"{name}: security counter {counter} is below {highest}, which an earlier"
+                " release had; devices on that release would refuse it"
+            )
 
 
 def _check_target(name: str, target: TargetFile, product: str) -> tuple[Version, int]:
@@ -289,6 +311,9 @@ def _check_target(name: str, target: TargetFile, product: str) -> tuple[Version,
 def check_targets(targets: Targets, product: str) -> None:
     _check_common(targets, product)
     parse_time(targets.unrecognized_fields.get(ISSUED))
+    highest = targets.unrecognized_fields.get(HIGHEST_COUNTER)
+    if type(highest) is not int or not 0 <= highest <= MAX_VERSION:
+        raise ProfileError(f"invalid {HIGHEST_COUNTER}")
     if targets.delegations is not None:
         raise ProfileError("delegated targets are not used")
     entries = sorted(_check_target(n, t, product) for n, t in targets.targets.items())
@@ -296,6 +321,8 @@ def check_targets(targets: Targets, product: str) -> None:
         if high < low:
             # Devices that confirmed `older` would refuse `newer` for good.
             raise ProfileError(f"{newer} has a lower security counter than {older}")
+    if any(counter > highest for _, counter in entries):
+        raise ProfileError(f"a target is above {HIGHEST_COUNTER}")
 
 
 # ---- online metadata ----

@@ -169,6 +169,8 @@ def _edit_targets(args: argparse.Namespace, change) -> None:
         targets.unrecognized_fields[profile.ISSUED] = profile.format_time(now)
     change(targets)
     profile.check_targets(targets, repo.product)
+    if current is not None:
+        profile.check_successor(targets, current.signed)
     md = Metadata(targets)
     _report(repo, md, repo.save(md))
 
@@ -351,7 +353,7 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument(
         "--security-counter",
         type=int,
-        help="raise it when older firmware must never run again (default: unchanged)",
+        help="raise it when older firmware must never run again (default: the highest ever listed)",
     )
     c = command("remove-target", cmd_remove_target, "stop trusting an image", days=90)
     c.add_argument("--version", required=True)

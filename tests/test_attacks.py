@@ -206,7 +206,7 @@ def test_stolen_release_key_needs_the_server_and_ends_with_a_new_root(vendor):
     device = new_device(vendor)
     refused(device, Server(evil, "1.5.0"), "bad-signature")
 
-    # With both keys the thief wins until the root replaces them. TUF makes no other promise.
+    # With both keys the thief wins until the device sees a new root.
     both = copy.deepcopy(evil)
     both.online = vendor.online
     both.publish()
@@ -220,6 +220,30 @@ def test_stolen_release_key_needs_the_server_and_ends_with_a_new_root(vendor):
     server = Server(both, "1.5.0")
     server.files = {**both.files, "2.root.json": vendor.files["2.root.json"]}
     refused(refused_by, server, "bad-signature")
+
+
+def test_revocation_does_not_reach_a_device_whose_connection_the_thief_controls(vendor):
+    """A known limit of TUF: the device cannot follow a root that it never sees."""
+    thief = copy.deepcopy(vendor)  # has the release and the online key
+    vendor.rotate(release=[new_key()], online=[new_key()])
+    vendor.publish()
+    thief.add("1.5.0", counter=1, image=firmware("evil"))
+    thief.publish(lifetime=dt.timedelta(days=4000))
+    server = Server(thief, "1.5.0")  # answers 404 for 2.root.json, and stops the time
+    server.time = START
+
+    unprotected = new_device(vendor)
+    unprotected.power_on(server)
+    assert unprotected.version == "1.5.0"
+
+    # Its own clock saves a device once the old root has expired.
+    after = START + dt.timedelta(days=366)
+    refused(new_device(vendor, clock=lambda: int(after.timestamp())), server, "expired")
+
+    # So does having seen the new root before.
+    informed = new_device(vendor)
+    informed.power_on(Server(vendor))
+    refused(informed, server, "bad-signature")
 
 
 def test_one_root_key_of_two_is_not_enough(vendor):
@@ -421,3 +445,19 @@ def test_encoding_agrees_with_the_reference_library():
         assert canonical(value) == profile.canonical(value)
     with pytest.raises(ValueError, match="control character"):
         canonical({"a": "line\nbreak"})
+
+
+def test_stolen_online_key_can_offer_a_recalled_release(vendor):
+    """A known limit, for devices that have not seen the newer list."""
+    thief = copy.deepcopy(vendor)
+    del vendor.targets.targets["node-1.1.0.bin"]
+    vendor.publish()
+    late, informed = new_device(vendor), new_device(vendor)
+    informed.power_on(Server(vendor))
+    late.power_on(Server(thief, "1.1.0"))
+    assert late.version == "1.1.0"
+
+    # Newer online files that point to the older list.
+    thief.versions.update(snapshot=50, timestamp=50)
+    thief.sign_online(thief.files["2.targets.json"], START + 2 * DAY)
+    refused(informed, Server(thief, "1.1.0"), "rollback")

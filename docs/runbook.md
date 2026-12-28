@@ -30,8 +30,12 @@ curl -s -H "X-API-Key: $API_KEY" localhost:8000/api/v1/releases | jq '.[] | {id,
 stops updates, never running devices. Check `expires` in `GET /api/v2/trust` weekly.
 
 **Revoke a release for good:** set it to `revoked`, then `trust remove-target`, sign and
-publish. The first stops the server, the second also stops a stolen server. If the version
-is already installed somewhere, ship a fixed release with a higher `--security-counter`.
+publish. The first stops the server at once. The second makes devices refuse the release as
+soon as they have seen the new list. If the version is already installed somewhere, ship a
+fixed release with a higher `--security-counter`. A later release never needs less than the
+highest counter listed so far: the tool uses it by default, and tool and server refuse a lower
+one. If you mistyped a counter and have not published it, restore `targets.json` from version
+control.
 
 **Replace a key:** `trust rotate` with the new public key, sign the root, publish.
 
@@ -42,8 +46,11 @@ is already installed somewhere, ship a fixed release with a higher `--security-c
 | Root | `rotate --root a --root b --root c` (the full new list) | Sign with the old threshold *and* the new one |
 
 If a key was stolen, do this at once and check that the target list holds only your releases.
-Devices follow on their next check. Values that the thief pushed too high are forgotten
-together with the key.
+A device is safe from the stolen key only once it has received the new root. An attacker who
+controls its connection can hide the root, see the
+[known limits](update-trust.md#known-limits). So look in `GET /api/v1/devices` for devices whose
+`last_seen` is older than the new root, and treat them as exposed. Values that the thief pushed
+too high are forgotten together with the key.
 
 **v1 signing key compromise:** devices still on v1 cannot be protected remotely. Move the
 rest of the fleet to v2 as fast as the rollout playbook allows, and revoke v1 releases that

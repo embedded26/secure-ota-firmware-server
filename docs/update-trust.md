@@ -12,7 +12,7 @@ An attacker is assumed to control the network, and may also steal some of the ke
 |---|---|
 | P1 | A device installs only images listed in metadata signed by the release key |
 | P2 | Control of the server alone never leads to new firmware on a device |
-| P3 | Any key except a threshold of root keys can be replaced without touching devices |
+| P3 | Any key except a threshold of root keys can be replaced without touching devices, for every device that receives the new root |
 | P4 | A device never installs firmware older than what it has already confirmed |
 | P5 | A recorded answer cannot be replayed, even to a device without a clock |
 | P6 | A power cut at any point leaves a device that boots authentic firmware and can finish the update later |
@@ -27,7 +27,7 @@ for example MCUboot), confidentiality of images, and denial of service by droppi
 |---|---|---|---|
 | `root` | The list of keys, thresholds and their successors | Offline, several people | Threshold stolen: the product is lost. Fewer: nothing, replace it |
 | `targets` (release key) | Which images exist, for which hardware, with which counter | Release machine or hardware token | Attacker also needs the server to deliver. Replace through a new root |
-| `snapshot`, `timestamp` (online key) | "This is the latest", every few hours, and the time | Server | Attacker can withhold updates, not forge them. Replace through a new root |
+| `snapshot`, `timestamp` (online key) | "This is the latest", every few hours, and the time | Server | Attacker can withhold updates or offer a recalled release, not forge one. Replace through a new root |
 | v1 key | v0.1.0 manifests | Server, until the fleet has migrated | Devices still on v1 are exposed, as in v0.1.0 |
 
 A key ID is the SHA-256 of the canonical form of the public key, as in TUF. The profile
@@ -43,6 +43,7 @@ Standard TUF 1.0 files with Ed25519 keys and consistent snapshots, plus these fi
 | `x-issued` | `root`, `targets` | Signing time. Proves that time is at least this late |
 | `custom.version`, `custom.hw_revisions`, `custom.min_from_version` | each target | Same rules as v1 |
 | `custom.security_counter` | each target | Raised when a release fixes a vulnerability that must not come back |
+| `x-highest-counter` | `targets` | Highest counter ever listed, kept when a target is removed. New targets must reach it, or devices on the removed release would refuse them |
 
 ## Update check
 
@@ -105,12 +106,19 @@ bits. A cut can leave a page half programmed or a sector half erased.
 
 ## Known limits
 
-- **Online key stolen, device without a clock:** the thief can keep telling the device that
-  nothing is new. They cannot install anything. A device with its own clock notices when the
-  target list expires.
-- **Release key and server taken together:** the attacker can install firmware until the root
-  replaces the key. Firmware they installed can also raise the security counter for good,
-  because fuses do not go back.
+- **Revocation works only on devices that see it.** A device learns of a new root by asking
+  for it. An attacker who controls its connection can answer that there is none, and the old
+  keys stay valid for that device. With its own clock it is safe once the root it knows
+  expires, a year by default. Without a clock, a thief of the online key can stop the time,
+  and there is no end. TUF has the same limit. Protection: TLS with a verified server
+  certificate, a device clock, and shorter root lifetimes (`--days`) at the price of signing
+  the root more often.
+- **Online key stolen:** the thief can hide updates, and can show a device an older target
+  list it has not yet replaced, so a recalled release may still be installed. They cannot
+  add firmware. A device with its own clock is safe once that list expires.
+- **Release key and online key stolen:** the thief can install firmware on every device that
+  has not seen a new root, see above. That firmware can also raise the security counter for
+  good, because fuses do not go back.
 - **The first root is trusted because it was built in.** Protect the build that embeds it.
 - **An interrupted download starts again** from the beginning.
 - **The device is a model.** See the limits in [testing.md](testing.md#limits).

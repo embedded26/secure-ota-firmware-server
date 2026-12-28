@@ -131,6 +131,9 @@ class TrustService:
             self._check_images(product, md.signed)
             if current and md.signed.version <= current.signed.version:
                 raise TrustConflictError(f"targets version must be above {current.signed.version}")
+            # A list by a replaced key does not bind: a thief may have pushed the counter up.
+            if current and not profile.missing_signatures(root.signed, Targets.type, current):
+                profile.check_successor(md.signed, current.signed)
             self._store(product, md)
             current = md
         if current is None:
@@ -233,17 +236,19 @@ class TrustService:
                 Timestamp.type,
                 profile.new_timestamp(product, version, snapshot.signed.version, body, expires),
             )
-            self._prune(product, Timestamp.type, version)
-            self._prune(product, Snapshot.type, snapshot.signed.version - SNAPSHOTS_KEPT + 1)
+            self._prune(product, Timestamp.type, keep=1)
+            self._prune(product, Snapshot.type, keep=SNAPSHOTS_KEPT)
 
-    def _prune(self, product: str, role: str, first_kept: int) -> None:
-        self.db.execute(
-            delete(TrustMetadata).where(
-                TrustMetadata.product == product,
-                TrustMetadata.role == role,
-                TrustMetadata.version < first_kept,
-            )
-        )
+    def _prune(self, product: str, role: str, keep: int) -> None:
+        files = (TrustMetadata.product == product, TrustMetadata.role == role)
+        newest = self.db.scalars(
+            select(TrustMetadata.version)
+            .where(*files)
+            .order_by(TrustMetadata.version.desc())
+            .limit(keep)
+        ).all()
+        # Versions have gaps, so count files and not version numbers.
+        self.db.execute(delete(TrustMetadata).where(*files, TrustMetadata.version < newest[-1]))
 
     def renew(self, product: str) -> None:
         """Keep the online metadata fresh. Called by every update check, usually a no-op."""

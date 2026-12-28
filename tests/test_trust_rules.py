@@ -294,6 +294,35 @@ def test_profile_refuses_target(vendor, change: Callable, text):
         profile.check_targets(vendor.targets, "node")
 
 
+def test_profile_remembers_the_counter_of_a_removed_target(vendor):
+    vendor.add("1.2.0", counter=5)
+    before = copy.deepcopy(vendor.targets)
+    del vendor.targets.targets["node-1.2.0.bin"]
+    assert profile.highest_counter(vendor.targets) == 5
+    profile.check_successor(vendor.targets, before)  # 1.1.0 with counter 0 may stay
+
+    forgetful = copy.deepcopy(vendor.targets)
+    forgetful.unrecognized_fields["x-highest-counter"] = 0
+    with pytest.raises(ProfileError, match="must not go below 5"):
+        profile.check_successor(forgetful, before)
+    vendor.add("1.3.0", counter=4)
+    with pytest.raises(ProfileError, match="counter 4 is below 5"):
+        profile.check_successor(vendor.targets, before)
+
+
+@pytest.mark.parametrize("value", [None, True, "5", -1, 2**31])
+def test_profile_refuses_highest_counter(vendor, value):
+    vendor.targets.unrecognized_fields["x-highest-counter"] = value
+    with pytest.raises(ProfileError, match="invalid x-highest-counter"):
+        profile.check_targets(vendor.targets, "node")
+
+
+def test_profile_refuses_a_target_above_the_highest_counter(vendor):
+    vendor.targets.targets[NAME].custom["security_counter"] = 1
+    with pytest.raises(ProfileError, match="above x-highest-counter"):
+        profile.check_targets(vendor.targets, "node")
+
+
 def test_profile_refuses_delegations(vendor):
     from tuf.api.metadata import Delegations
 
