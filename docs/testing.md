@@ -20,3 +20,13 @@
 
 The simulator implements the device-side verification sequence, so it doubles as a
 reference for firmware developers.
+
+## PostgreSQL
+
+The suite uses SQLite by default. CI also runs it on PostgreSQL 16, the deployed database,
+and checks that the migrations match the models. To do the same locally, point
+`TEST_DATABASE_URL` at an empty throwaway database, because the tests drop every table:
+
+```bash
+TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/scratch ./entry.sh test
+```
