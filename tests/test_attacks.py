@@ -9,6 +9,7 @@ import datetime as dt
 import json
 import random
 import tempfile
+from pathlib import Path
 
 import pytest
 from tuf.api.exceptions import DownloadError, DownloadHTTPError, RepositoryError
