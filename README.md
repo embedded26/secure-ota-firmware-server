@@ -65,7 +65,7 @@ API, deployment, testing, security (threat model, key management), runbook, ADRs
 
 ## Tech stack
 
-Python 3.12, FastAPI, cryptography (Ed25519), SQLAlchemy 2, Alembic, PostgreSQL 16,
+Python 3.13, FastAPI, cryptography (Ed25519), SQLAlchemy 2, Alembic, PostgreSQL 16,
 Docker, GitHub Actions, pytest, ruff.
 
 ## License
