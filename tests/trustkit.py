@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from securesystemslib.signer import CryptoSigner
-from tuf.api.metadata import Metadata, Root, Snapshot, Targets, Timestamp
+from tuf.api.metadata import Metadata
 
 from ota_device.boot import Image
 from ota_device.device import Device
@@ -132,7 +132,7 @@ class Server:
         self.files = vendor.files
         self.images = vendor.images
         self.time: dt.datetime | None = None
-        self.time_key: CryptoSigner | None = None
+        self.vouched: int | None = None
         self.replayed_answer: dict | None = None
         self.last_answer: dict | None = None
         self.reports: list[tuple[int, str]] = []
@@ -144,15 +144,17 @@ class Server:
     def check(self, version: str, nonce: str) -> dict[str, Any]:
         if self.replayed_answer:
             return self.replayed_answer
-        timestamp = json.loads(self.files["timestamp.json"])["signed"]["version"]
+        vouched = self.vouched
+        if vouched is None:
+            vouched = json.loads(self.files["timestamp.json"])["signed"]["version"]
         answer: dict[str, Any] = {
             "update_available": self.offer is not None and self.offer != version,
             "time": profile.time_statement(
-                self.time_key or self.vendor.online,
+                self.vendor.online,
                 self.vendor.product,
                 "dev-1",
                 nonce,
-                timestamp,
+                vouched,
                 self.time or self.vendor.now,
             ),
         }
@@ -178,19 +180,3 @@ def new_device(vendor: Vendor, version: str = "1.0.0", counter: int = 0, **kwarg
     image = Image(version, hashlib.sha256(data).hexdigest(), len(data), counter)
     device.provision(vendor.files["1.root.json"], data, image)
     return device
-
-
-__all__ = [
-    "PRODUCT",
-    "START",
-    "YEAR",
-    "Root",
-    "Server",
-    "Snapshot",
-    "Targets",
-    "Timestamp",
-    "Vendor",
-    "firmware",
-    "new_device",
-    "new_key",
-]

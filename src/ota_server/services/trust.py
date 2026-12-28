@@ -211,7 +211,10 @@ class TrustService:
             md[role] = new
 
         def next_version(role: str) -> int:
-            return md[role].signed.version + 1 if role in md else 1
+            # Minutes since 1970 at least. After a database restore, counting on from the old
+            # backup would give versions that devices have already seen and refuse.
+            last = md[role].signed.version if role in md else 0
+            return max(last + 1, int(self.now.timestamp()) // 60)
 
         expires = self.now + lifetime
         targets = md[Targets.type]
