@@ -36,7 +36,9 @@ ISSUED = "x-issued"
 TIME_TYPE = "x-ota-time"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 MAX_VERSION = 2**31 - 1
+# Limits that devices enforce. Publishing more would cut the fleet off from updates.
 MAX_METADATA_BYTES = 64 * 1024
+MAX_ROOT_BYTES = 4096
 ONLINE_ROLES = (Snapshot.type, Timestamp.type)
 
 
@@ -207,6 +209,8 @@ def check_root(root: Root, product: str) -> None:
 def check_root_signed(root: Metadata[Root], previous: Root | None, product: str) -> None:
     """Check a complete root: its own threshold, and that of the version it follows."""
     check_root(root.signed, product)
+    if len(dump(root)) > MAX_ROOT_BYTES:
+        raise ProfileError(f"root exceeds the {MAX_ROOT_BYTES} bytes that devices accept")
     expected = previous.version + 1 if previous else 1
     if root.signed.version != expected:
         raise ProfileError(f"expected root version {expected}, got {root.signed.version}")

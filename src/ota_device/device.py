@@ -73,14 +73,14 @@ class Device:
         self.hw_revision = hw_revision
         self.self_test = self_test
         self.power = Power()
-        self.flash = Flash(self.power, sectors=4 + 2 * slot_sectors)
+        self.flash = Flash(self.power, sectors=6 + 2 * slot_sectors)
         self.counter = FuseCounter(self.power)
-        self.trust = TrustStore(RecordStore(self.flash, 0), product)
+        self.trust = TrustStore(RecordStore(self.flash, 0, sectors_per_copy=2), product)
         self.bootloader = Bootloader(
             self.flash,
-            RecordStore(self.flash, 2),
+            RecordStore(self.flash, 4),
             self.counter,
-            slots=(4, 4 + slot_sectors),
+            slots=(6, 6 + slot_sectors),
             size=slot_sectors * self.flash.sector_size,
         )
         self.client = TrustClient(self.trust, uid, clock)
@@ -93,7 +93,7 @@ class Device:
     def version(self) -> str:
         return self.bootloader.active.version
 
-    def power_on(self, transport: UpdateTransport, max_resets: int = 10) -> str:
+    def power_on(self, transport: UpdateTransport, max_resets: int = 20) -> str:
         """Run from reset until there is nothing left to do. Returns the outcome."""
         for _ in range(max_resets):
             _, data, trial = self.bootloader.boot()

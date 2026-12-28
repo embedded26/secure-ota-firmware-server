@@ -13,13 +13,14 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from ota_device.store import RecordStore
 
-MAX_ROOT_BYTES = 3072  # must fit in the trust record together with the anchors
+MAX_ROOT_BYTES = 4096  # it is stored in the trust record
 MAX_TIMESTAMP_BYTES = 1024
 MAX_LISTED_BYTES = 64 * 1024
 MAX_ROOT_STEPS = 32
 MAX_VERSION = 2**31 - 1
 # Storing the attested time at every check would wear out flash for no benefit.
 TIME_STEP = 3600
+TIME = "x-ota-time"
 
 
 class Rejected(Exception):  # noqa: N818 (a verdict)
@@ -54,9 +55,7 @@ def _no_fraction(text: str) -> None:
 def canonical(value: object) -> bytes:
     """Canonical JSON. Equal to `json.dumps` once control characters are ruled out."""
     text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    if any(
-        escape in text.replace("\\\\", "") for escape in ("\\n", "\\r", "\\t", "\\b", "\\f", "\\u")
-    ):
+    if "\\" in text.replace("\\\\", "").replace('\\"', ""):
         raise ValueError("control character in a string")
     return text.encode()
 
@@ -74,9 +73,8 @@ def _parse(data: bytes, kind: str, product: str) -> dict[str, Any]:
             raise Rejected("wrong-type", f"expected {kind}")
         if signed["x-product"] != product:
             raise Rejected("wrong-product")
-        if kind != TIME and not (
-            type(signed["version"]) is int and 1 <= signed["version"] <= MAX_VERSION
-        ):
+        version = 1 if kind == TIME else signed["version"]
+        if type(version) is not int or not 1 <= version <= MAX_VERSION:
             raise ValueError("version")
         signatures = {s["keyid"]: s["sig"] for s in envelope["signatures"]}
         if len(signatures) != len(envelope["signatures"]):
@@ -92,9 +90,6 @@ def _seconds(text: object) -> int:
     except ValueError:
         raise Rejected("malformed", "time") from None
     return int(parsed.replace(tzinfo=UTC).timestamp())
-
-
-TIME = "x-ota-time"
 
 
 # ---- signatures ----
