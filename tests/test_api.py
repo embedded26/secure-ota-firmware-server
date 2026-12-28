@@ -225,3 +225,21 @@ def test_check_ignores_claimed_hardware_revision(client):
     body = {"current_version": "1.0.0", "hw_revision": "revB"}
     res = client.post("/device/v1/check", json=body, headers=hdr)
     assert res.json()["update_available"] is False
+
+
+def test_each_device_counts_once_by_latest_status(client):
+    rel = upload(client)[0].json()
+    activate(client, rel["id"])
+
+    def report(uid, *statuses):
+        hdr, _ = register(client, uid)
+        client.post("/device/v1/check", json={"current_version": "1.0.0"}, headers=hdr)
+        for status in statuses:
+            body = {"release_id": rel["id"], "status": status}
+            assert client.post("/device/v1/report", headers=hdr, json=body).status_code == 202
+
+    report("dev-retried", "failed", "installed")
+    report("dev-broken", "failed", "failed", "failed")
+    stats = client.get(f"/api/v1/releases/{rel['id']}/stats").json()
+    assert stats["counts"] == {"installed": 1, "failed": 1}
+    assert stats["failure_rate"] == 0.5

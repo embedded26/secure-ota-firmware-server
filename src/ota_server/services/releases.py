@@ -130,9 +130,15 @@ class ReleaseService:
             self._maybe_halt(release)
 
     def stats(self, release_id: int) -> dict[str, int]:
-        rows = self.db.execute(
-            select(UpdateEvent.status, func.count(func.distinct(UpdateEvent.device_id)))
+        """Devices per status. Each device counts once, by its latest event."""
+        latest = (
+            select(func.max(UpdateEvent.id))
             .where(UpdateEvent.release_id == release_id)
+            .group_by(UpdateEvent.device_id)
+        )
+        rows = self.db.execute(
+            select(UpdateEvent.status, func.count())
+            .where(UpdateEvent.id.in_(latest))
             .group_by(UpdateEvent.status)
         ).all()
         return {status: count for status, count in rows}
