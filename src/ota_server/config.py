@@ -15,7 +15,15 @@ class Settings(BaseSettings):
     api_key: str = Field(default="", validate_default=True)
     database_url: str = "sqlite:///./dev.db"
 
+    # v1 manifests, for devices that have not moved to signed trust metadata yet.
     ota_signing_key: str = Field(default="", description="base64 Ed25519 private key (32 bytes)")
+    ota_v1_public_key: str = Field(
+        default="", description="base64 Ed25519 public key, when v1 manifests are signed offline"
+    )
+    # Signs "this is the latest" and the time, never firmware. The first key that the
+    # product's root authorises is used, so list old and new while rotating.
+    ota_online_keys: str = Field(default="", description="comma-separated base64 private keys")
+    online_metadata_hours: int = Field(default=48, ge=1, le=24 * 30)
     storage_dir: str = "./data/firmware"
     max_firmware_mb: int = Field(default=64, ge=1, le=2048)
     public_base_url: str = "http://localhost:8000"

@@ -22,9 +22,10 @@ def check(
 ):
     settings = get_settings()
     device.current_version = body.current_version
+    device.update_protocol = "v1"
     db.commit()
     service = ReleaseService(db, settings)
-    release = service.candidate_for(device, body.current_version)
+    release = service.candidate_for(device, body.current_version, lambda r: bool(r.signature))
     if release is None:
         return CheckResponse(update_available=False)
     service.record_offer(device, release)
