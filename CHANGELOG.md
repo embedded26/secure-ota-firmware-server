@@ -12,9 +12,15 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 - Creation timestamps are NOT NULL in the database, as the models already declared.
+- Rollout statistics and auto-halt count each device once, by its latest status.
 
 ### Removed
 - The Dependabot auto-merge workflow, which never started and held write access.
+
+### Security
+- The service no longer starts with a missing or placeholder `API_KEY`.
+- Devices can only report on a release that `/device/v1/check` offered them.
+- Update checks use the registered hardware revision, not the one the device sends.
 
 ## [1.0.0] - 2026-12-01
 ### Added
