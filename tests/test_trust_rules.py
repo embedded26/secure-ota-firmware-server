@@ -59,6 +59,9 @@ def verdict(vendor: Vendor, server: Server | None = None) -> str:
         (lambda s: s.update(version=2**31), "malformed"),
         (lambda s: s.update(_type="targets"), "wrong-type"),
         (lambda s: s["roles"].pop("snapshot"), "malformed"),
+        (lambda s: s["roles"]["targets"].update(threshold=2), "malformed"),
+        (lambda s: s["roles"]["timestamp"].update(threshold="1"), "malformed"),
+        (lambda s: s["roles"]["timestamp"].update(keyids=["ab" * 32]), "malformed"),
         (lambda s: s["roles"]["root"].update(threshold=0), "malformed"),
         (lambda s: s["roles"]["root"].update(threshold="1"), "malformed"),
         (lambda s: s.pop("keys"), "malformed"),
@@ -71,7 +74,15 @@ def test_device_refuses_root(vendor, change: Change, reason):
     signed["version"] = 2
     change(signed)
     vendor.files["2.root.json"] = sign_raw(signed, *vendor.root_keys[:2])
-    assert verdict(vendor) == reason
+    device = new_device(vendor)
+    with pytest.raises(Rejected) as caught:
+        device.power_on(Server(vendor, "1.1.0"))
+    assert caught.value.reason == reason
+    # The unusable root was not stored, so a corrected one still gets through.
+    del vendor.files["2.root.json"]
+    vendor.rotate()
+    device.power_on(Server(vendor, "1.1.0"))
+    assert device.version == "1.1.0"
 
 
 @pytest.mark.parametrize(
@@ -139,6 +150,15 @@ def test_device_refuses_ambiguous_json(vendor, damage: Callable[[str], str]):
     assert damage(text) != text
     relist(vendor, damage(text).encode())
     assert verdict(vendor) == "malformed"
+
+
+def test_device_refuses_a_file_that_differs_in_one_byte(vendor):
+    """The signature is still valid: only the listed hash gives it away."""
+    text = vendor.files["2.targets.json"].decode()
+    file = json.loads(text)
+    signature = file["signatures"][0]["sig"]
+    vendor.files["2.targets.json"] = text.replace(signature, signature.upper()).encode()
+    assert verdict(vendor) == "mix-and-match"
 
 
 def test_device_refuses_two_signatures_under_one_key_id(vendor):

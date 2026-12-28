@@ -99,6 +99,20 @@ def key_id(key: dict[str, Any]) -> str:
     return hashlib.sha256(canonical(key)).hexdigest()
 
 
+def _check_roles(root: dict[str, Any]) -> None:
+    """A stored root must be usable, or the device could never leave it again."""
+    try:
+        for role in ("root", "targets", "snapshot", "timestamp"):
+            entry = root["roles"][role]
+            keys = {k for k in entry["keyids"] if key_id(root["keys"][k]) == k}
+            if type(entry["threshold"]) is not int or not 1 <= entry["threshold"] <= len(keys):
+                raise ValueError(f"{role} threshold")
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise Rejected("malformed", f"root: {exc}") from None
+    _seconds(root.get("x-issued"))
+    _seconds(root.get("expires"))
+
+
 def _valid_signers(root: dict[str, Any], role: str, file: dict[str, Any]) -> list[str]:
     """Key IDs of the role with a valid signature. Raises if they miss the threshold."""
     try:
@@ -232,10 +246,7 @@ class TrustClient:
             _valid_signers(new, "root", file)
             if new["version"] != version:
                 raise Rejected("rollback", f"root {new['version']} instead of {version}")
-            for role in ("targets", "snapshot", "timestamp"):
-                if role not in new["roles"]:
-                    raise Rejected("malformed", f"root without {role}")
-            _seconds(new.get("x-issued"))
+            _check_roles(new)
             store.root = new
             store.save()
 
