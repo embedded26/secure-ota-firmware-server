@@ -47,14 +47,13 @@ def download(
     release_id: int, device: Device = Depends(current_device), db: Session = Depends(get_db)
 ):
     release = db.get(Release, release_id)
-    allowed = (
-        release is not None
-        and release.product == device.product
-        and release.status == "active"
-        and device.hw_revision in release.hw_revisions
-        and rollout.in_rollout(device.device_uid, release.id, release.rollout_percent)
-    )
-    if not allowed:
+    if (
+        release is None
+        or release.product != device.product
+        or release.status != "active"
+        or device.hw_revision not in release.hw_revisions
+        or not rollout.in_rollout(device.device_uid, release.id, release.rollout_percent)
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "firmware not available")
     path = BlobStore(get_settings().storage_dir).path_for(release.sha256)
     if not path.exists():
