@@ -24,6 +24,13 @@ ensure_env() {
     sed -i.bak "s#^OTA_SIGNING_KEY=.*#OTA_SIGNING_KEY=$sk#" .env && rm -f .env.bak
     log "Generated OTA signing key"
   fi
+  if ! grep -q '^OTA_ONLINE_KEYS=.' .env || grep -q '^OTA_ONLINE_KEYS=generate-with' .env; then
+    # Also adds the setting to an .env made by an older version.
+    local ok; ok="$(python3 -c 'import base64,os;print(base64.b64encode(os.urandom(32)).decode())')"
+    sed -i.bak '/^OTA_ONLINE_KEYS=/d' .env && rm -f .env.bak
+    printf '\nOTA_ONLINE_KEYS=%s\n' "$ok" >> .env
+    log "Generated the online key for trust metadata"
+  fi
 }
 
 ensure_venv() {
@@ -53,8 +60,10 @@ Run (Docker)
   ps           Show container status
   migrate      Apply database migrations inside the api container
   health       Query the API health endpoints
-  keygen       Generate an Ed25519 signing key and store it in .env
+  keygen       Generate a v1 signing key and store it in .env
   fleet-sim    Run a simulated device fleet against the server (needs a running stack)
+  trust-fleet  Same with signed trust metadata: demo keys, a release, reference devices
+  trust        Offline signing tool for root and release keys (./entry.sh trust --help)
 
 Develop (local)
   dev          Run the API locally with auto-reload (SQLite)
@@ -108,7 +117,15 @@ cmd_clean()  {
   log "Clean complete"
 }
 cmd_keygen() { ensure_env; local key; key="$(python3 -c 'import base64,os;print(base64.b64encode(os.urandom(32)).decode())')"; sed -i.bak "s#^OTA_SIGNING_KEY=.*#OTA_SIGNING_KEY=$key#" .env && rm -f .env.bak; log "New signing key written to .env (devices must trust the new public key)"; }
-cmd_fleet-sim() { ensure_env; ensure_venv; local port key; port="$(grep -E '^API_PORT=' .env | cut -d= -f2)"; key="$(grep -E '^API_KEY=' .env | cut -d= -f2)"; API_URL="http://localhost:${port:-8000}" API_KEY="$key" PYTHONPATH="$ROOT/src" python scripts/fleet_simulator.py "$@"; }
+run_fleet() {
+  ensure_env; ensure_venv
+  local script="$1" port key; shift
+  port="$(grep -E '^API_PORT=' .env | cut -d= -f2)"; key="$(grep -E '^API_KEY=' .env | cut -d= -f2)"
+  API_URL="http://localhost:${port:-8000}" API_KEY="$key" PYTHONPATH="$ROOT/src" python "scripts/$script" "$@"
+}
+cmd_fleet-sim()   { run_fleet fleet_simulator.py "$@"; }
+cmd_trust-fleet() { run_fleet trust_fleet.py "$@"; }
+cmd_trust()       { ensure_venv; PYTHONPATH="$ROOT/src" python -m ota_trust "$@"; }
 
 main() {
   local cmd="${1:-help}"; shift || true

@@ -12,3 +12,6 @@ docs
 tests
 reports
 data
+*.pem
+.fleet_trust
+.fleet_tokens.json

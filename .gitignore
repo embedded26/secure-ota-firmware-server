@@ -19,3 +19,5 @@ data/
 reports/
 .fleet_tokens.json
 _test_blobs/
+*.pem
+.fleet_trust/
