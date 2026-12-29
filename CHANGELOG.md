@@ -21,6 +21,7 @@ All notable changes are documented here. The format follows
 - The device list has pages (`after_id`) and a `protocol` filter.
 
 ### Changed
+- The image and CI use Python 3.15.
 - `OTA_SIGNING_KEY` is needed only while devices use the v1 API. That API is unchanged.
 - Release upload no longer needs `OTA_SIGNING_KEY` for products with trust metadata.
 - Firmware is copied to storage in pieces. Before, each upload was held in memory and blocked
