@@ -7,6 +7,33 @@
 curl -s -H "X-API-Key: $API_KEY" localhost:8000/api/v1/releases | jq '.[] | {id,version,status,rollout_percent,status_reason}'
 ```
 
+## Metrics
+
+`/metrics` counts requests by route and status, and measures how long they take. A crash counts as
+status 500. It needs the API key, so tell Prometheus to send it:
+
+```yaml
+scrape_configs:
+  - job_name: ota-server
+    http_headers:
+      X-API-Key: { files: [/etc/prometheus/ota-server.key] }
+    static_configs:
+      - targets: ["ota-server:8000"]
+```
+
+Two alerts to start with:
+
+```yaml
+- alert: ServerErrors
+  expr: sum(rate(http_requests_total{job="ota-server",status=~"5.."}[5m])) > 0
+  for: 5m
+- alert: ServiceDown
+  expr: up{job="ota-server"} == 0
+  for: 2m
+```
+
+The figures describe one API process and start at zero when it restarts.
+
 ## Incidents
 
 | Situation | Action |

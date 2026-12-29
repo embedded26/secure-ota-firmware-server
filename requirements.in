@@ -8,3 +8,4 @@ psycopg[binary]>=3.3.11
 cryptography>=42
 python-multipart>=0.0.9
 tuf>=7.0
+prometheus-client>=0.22
