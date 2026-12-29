@@ -148,6 +148,19 @@ jobs:
           test "$(data)" = "$before"
           sha="$(jq -r '.[0].sha256' <<< "$before")"
           docker compose exec -T api sha256sum "/data/firmware/${sha:0:2}/$sha.bin" | grep "^$sha"
+      - name: Update two simulated fleets, then stop a bad release
+        run: |
+          docker compose down -v
+          ./entry.sh up
+          curl -fsS --retry 40 --retry-delay 3 --retry-all-errors http://localhost:8000/health/ready > /dev/null
+          ./entry.sh fleet-sim --devices 30 --rollout 100 | tee fleet.txt
+          grep -q '"installed": 30' fleet.txt
+          ./entry.sh trust-fleet --devices 20 --rollout 100 | tee fleet.txt
+          grep -q '"up-to-date, runs 1.1.0": 20' fleet.txt
+          # Most devices cannot start this one, so the server has to stop the rollout by itself.
+          ./entry.sh trust-fleet --version 1.2.0 --devices 20 --rollout 100 --failure-rate 0.6 | tee fleet.txt
+          grep -q '"release_status": "paused"' fleet.txt
+          grep -q 'auto-halted' fleet.txt
       - name: Show the logs
         if: failure()
         run: docker compose logs --tail 60
