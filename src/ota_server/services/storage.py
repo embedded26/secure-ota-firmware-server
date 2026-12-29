@@ -1,12 +1,15 @@
 """Content-addressed firmware blob storage on the local filesystem (or a mounted volume)."""
 
+import contextlib
 import hashlib
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import BinaryIO
 
 CHUNK = 1024 * 1024
+ABANDONED_S = 24 * 3600
 
 
 class BlobTooLargeError(ValueError):
@@ -50,6 +53,7 @@ class BlobStore:
 
     def stage(self, source: BinaryIO, max_bytes: int) -> StagedBlob:
         """Copy `source` to the volume in small pieces, so memory use does not grow with it."""
+        self._remove_abandoned()
         digest = hashlib.sha256()
         size = 0
         # A name of its own per upload: two uploads of one image must not share a file.
@@ -69,6 +73,14 @@ class BlobStore:
             tmp.unlink(missing_ok=True)
             raise
         return StagedBlob(self, tmp, digest.hexdigest(), size)
+
+    def _remove_abandoned(self) -> None:
+        """Delete what is left of uploads during which the server was killed."""
+        limit = time.time() - ABANDONED_S
+        for tmp in self.root.glob("upload-*.tmp"):
+            with contextlib.suppress(FileNotFoundError):  # another process was faster
+                if tmp.stat().st_mtime < limit:
+                    tmp.unlink()
 
     def exists(self, sha256: str) -> bool:
         return self.path_for(sha256).exists()

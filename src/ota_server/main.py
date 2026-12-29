@@ -1,12 +1,16 @@
 """FastAPI application factory."""
 
 import logging
+import math
 import re
 import time
 import uuid
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 from ota_server import __version__, metrics
 from ota_server.api.deps import require_api_key
@@ -54,6 +58,20 @@ def create_app() -> FastAPI:
                     request_id=request_id,
                 ),
             )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        # The error repeats the rejected input. NaN and infinity are not valid JSON, so send
+        # them as text; the default handler would fail with a 500 instead.
+        encoder = {float: lambda v: v if math.isfinite(v) else str(v)}
+        detail = jsonable_encoder(exc.errors(), custom_encoder=encoder)
+        return JSONResponse({"detail": detail}, status_code=422)
+
+    @app.exception_handler(DataError)
+    async def value_out_of_range(request: Request, exc: DataError):
+        # PostgreSQL refuses, for example, an id above 32 bits or text with a NUL character.
+        log.warning("value refused by the database", extra=log_extra(path=request.url.path))
+        return JSONResponse({"detail": "a value is outside the supported range"}, status_code=422)
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception):

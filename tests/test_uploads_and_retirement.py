@@ -1,5 +1,9 @@
 """Large uploads, body limits, and switching the v1 protocol off."""
 
+import errno
+import os
+import threading
+import time
 import tracemalloc
 from pathlib import Path
 
@@ -7,7 +11,8 @@ import pytest
 from sqlalchemy import select
 
 from ota_server.config import get_settings
-from ota_server.db.models import Release
+from ota_server.db.models import Device, Release
+from ota_server.db.session import get_engine
 from ota_server.services.releases import ReleaseService
 from tests.test_api import activate, register, upload
 
@@ -79,6 +84,75 @@ def test_two_uploads_of_one_version_at_the_same_moment(client, monkeypatch, db):
     monkeypatch.setattr(ReleaseService, "_v1_signature", slow)
     assert upload(client)[0].status_code == 409
     assert len(db.scalars(select(Release)).all()) == 1
+
+
+def test_full_disk_is_reported_and_leaves_nothing_behind(client, monkeypatch):
+    def full(fd):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fsync", full)
+        r, _ = upload(client)
+    assert r.status_code == 507
+    assert stored_files() == []
+    assert upload(client)[0].status_code == 201
+
+
+def test_rest_of_an_upload_that_was_killed_is_removed_after_a_day(client):
+    upload(client)
+    old, recent = Path("_test_blobs/upload-old.tmp"), Path("_test_blobs/upload-recent.tmp")
+    old.write_bytes(b"x")
+    recent.write_bytes(b"x")
+    os.utime(old, (time.time() - 90_000,) * 2)
+    upload(client, version="1.2.0")
+    assert not old.exists() and recent.exists()
+
+
+def test_same_version_with_spaces_is_a_duplicate(client):
+    assert upload(client, version=" 1.1.0 ")[0].json()["version"] == "1.1.0"
+    assert upload(client, version="1.1.0")[0].status_code == 409
+
+
+def test_versions_that_are_too_long_are_refused(client):
+    long = "1.0.0-" + "x" * 100
+    assert upload(client, min_from_version=long)[0].status_code == 422
+    body = {"device_uid": "dev", "product": "node", "hw_revision": "a", "current_version": long}
+    assert client.post("/api/v1/devices", json=body).status_code == 422
+    headers, _ = register(client)
+    check = {"current_version": long}
+    assert client.post("/device/v1/check", json=check, headers=headers).status_code == 422
+
+
+def test_automatic_halt_does_not_undo_a_revocation(client, monkeypatch, db):
+    """Revoked is final. A paused release could be activated again."""
+    configure(monkeypatch, AUTO_HALT_MIN_REPORTS="1")
+    _, device = register(client)
+    release_id = upload(client)[0].json()["id"]
+    activate(client, release_id)
+    release = db.get(Release, release_id)  # read by the report of a device ...
+    client.patch(f"/api/v1/releases/{release_id}", json={"status": "revoked"})  # ... then revoked
+    ReleaseService(db, get_settings()).record(db.get(Device, device["id"]), release, "failed", "")
+    assert client.get(f"/api/v1/releases/{release_id}").json()["status"] == "revoked"
+
+
+@pytest.mark.skipif(get_engine().dialect.name == "sqlite", reason="SQLite has no row locks")
+def test_change_at_the_same_moment_does_not_undo_a_revocation(client, db):
+    release_id = upload(client)[0].json()["id"]
+    release = db.get(Release, release_id, with_for_update=True)
+    answers = []
+
+    def activate_it():
+        r = client.patch(f"/api/v1/releases/{release_id}", json={"status": "active"})
+        answers.append(r.status_code)
+
+    thread = threading.Thread(target=activate_it)
+    thread.start()
+    thread.join(timeout=1)  # waits for the revocation
+    release.status = "revoked"
+    db.commit()
+    thread.join(timeout=10)
+    assert answers == [409]
+    assert client.get(f"/api/v1/releases/{release_id}").json()["status"] == "revoked"
 
 
 def chunks(size):

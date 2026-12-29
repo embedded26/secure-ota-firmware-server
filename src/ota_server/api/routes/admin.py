@@ -1,5 +1,7 @@
 """Administrator endpoints (X-API-Key): releases and device registry."""
 
+import errno
+import logging
 import secrets
 from typing import Literal
 
@@ -12,6 +14,7 @@ from ota_server.api.deps import hash_token
 from ota_server.config import get_settings
 from ota_server.db.models import Device, Release
 from ota_server.db.session import get_db
+from ota_server.logging_config import log_extra
 from ota_server.schemas import (
     DeviceCreate,
     DeviceCreated,
@@ -24,6 +27,7 @@ from ota_server.schemas import (
 from ota_server.services.releases import ReleaseError, ReleaseService
 from ota_server.services.signing import SigningError
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["admin"])
 
 ALLOWED_TRANSITIONS = {
@@ -47,7 +51,7 @@ def upload_release(
     version: str = Form(max_length=64),
     hw_revisions: str = Form(description="Comma-separated hardware revisions, e.g. 'revA,revB'"),
     notes: str = Form(default="", max_length=4000),
-    min_from_version: str | None = Form(default=None),
+    min_from_version: str | None = Form(default=None, max_length=64),
     v1_signature: str | None = Form(
         default=None, max_length=128, description="Offline signature for v1 devices"
     ),
@@ -73,6 +77,13 @@ def upload_release(
         raise HTTPException(code, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
+    except OSError as exc:
+        if exc.errno not in (errno.ENOSPC, errno.EDQUOT):
+            raise
+        log.error("no space left for firmware", extra=log_extra(path=settings.storage_dir))
+        raise HTTPException(
+            status.HTTP_507_INSUFFICIENT_STORAGE, "no space left for firmware"
+        ) from None
 
 
 @router.get("/releases", response_model=list[ReleaseOut])
@@ -90,7 +101,10 @@ def get_release(release_id: int, db: Session = Depends(get_db)):
 
 @router.patch("/releases/{release_id}", response_model=ReleaseOut)
 def update_release(release_id: int, body: ReleaseUpdate, db: Session = Depends(get_db)):
-    release = _release(db, release_id)
+    # Locked, so that a change at the same moment cannot undo a revocation.
+    release = db.get(Release, release_id, with_for_update=True)
+    if release is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "release not found")
     if body.status and body.status != release.status:
         if body.status not in ALLOWED_TRANSITIONS[release.status]:
             raise HTTPException(

@@ -43,6 +43,14 @@ All notable changes are documented here. The format follows
 - Two uploads of the same version at the same moment gave a 500 instead of a 409.
 - Every update check read all events of the release. An index makes that independent of the
   size of the fleet.
+- Another `API_PORT` in `.env` moved the port inside the container too, so nothing answered.
+- Input that the service cannot use gets a clear 401, 413 or 422 instead of a 500: ids above 32 bits,
+  text with NUL characters, NaN and infinity, API keys that are not ASCII.
+- A database host that vanished is noticed after 15 seconds, also on an open connection.
+- A revoked release could become `paused`, and so be activated again, if a failure report or another change
+  arrived at the same moment.
+- A full disk gives a 507 that says so. What is left of an upload that was killed is deleted after a day.
+- Trust metadata with a fraction in it, and versions longer than 64 characters, gave a 500. A version with spaces around it counted as another one.
 
 ## [0.1.0] - 2026-12-28
 First tagged release.
