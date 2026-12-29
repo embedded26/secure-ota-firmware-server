@@ -36,6 +36,7 @@ All notable changes are documented here. The format follows
 - `MAX_FIRMWARE_MB` is at most 2047, the largest size the database can record.
 
 ### Fixed
+- `./entry.sh setup` repeats an installation that was interrupted, and installs new package versions after an update.
 - Anyone who could reach the server could fill its disk with a large request, because forms
   are read before the API key is checked. Such requests now get 413.
 - A refused upload left its image on the volume.
