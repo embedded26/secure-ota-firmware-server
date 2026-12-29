@@ -87,6 +87,7 @@ The offer is a hint. A device acts on it only if the signed target list contains
 |---|---|---|
 | GET | `/public-key` | Key of v1 manifests: `{"algorithm":"Ed25519","public_key":"base64"}` |
 | GET | `/health/live`, `/health/ready` | Health |
+| GET | `/metrics` | Request counts, durations and process figures in the Prometheus format; needs the API key |
 
 ## Errors
 

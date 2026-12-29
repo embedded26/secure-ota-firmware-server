@@ -18,7 +18,7 @@ from securesystemslib.signer import CryptoSigner
 
 from ota_trust.profile import ProfileError, key_to_dict
 
-PASSPHRASE_ENV = "OTA_KEY_PASSPHRASE"  # the name of a variable, not a secret
+PASSPHRASE_ENV = "OTA_KEY_PASSPHRASE"  # the name of a variable, not a secret  # noqa: S105
 
 
 def read_passphrase(confirm: bool = False) -> bytes:

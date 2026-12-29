@@ -6,6 +6,10 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 ### Added
+- `/metrics` in the Prometheus format, with the API key. Requests that crash are now logged and counted.
+- CI scans the image for known vulnerabilities, checks the code for security mistakes and fails if test
+  coverage drops. A release needs matching versions and a changelog section, and its image has a
+  parts list (SBOM) and a build record.
 - `./entry.sh backup` and `restore` for the database and the firmware images, tested in CI.
 - Offline root of trust for updates, as a profile of The Update Framework: root and release
   keys stay off the server, keys have IDs and successors, and metadata expires.
@@ -21,6 +25,8 @@ All notable changes are documented here. The format follows
 - The device list has pages (`after_id`) and a `protocol` filter.
 
 ### Changed
+- Containers of this project run without extra Linux rights, and their logs are limited to 50 MB each.
+- `X-Request-ID` is kept only if it has at most 64 letters, digits, dots, dashes or underscores.
 - The image and CI use Python 3.15.
 - `OTA_SIGNING_KEY` is needed only while devices use the v1 API. That API is unchanged.
 - Release upload no longer needs `OTA_SIGNING_KEY` for products with trust metadata.
