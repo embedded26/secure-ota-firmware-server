@@ -58,7 +58,10 @@ class Device(Base):
 
 class UpdateEvent(Base):
     __tablename__ = "update_events"
-    __table_args__ = (Index("ix_events_release_status", "release_id", "status"),)
+    __table_args__ = (
+        Index("ix_events_release_status", "release_id", "status"),
+        Index("ix_events_device_release", "device_id", "release_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))

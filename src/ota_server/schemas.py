@@ -66,6 +66,13 @@ class DeviceOut(BaseModel):
     last_seen: datetime | None
 
 
+class ProtocolCount(BaseModel):
+    product: str
+    update_protocol: str | None = Field(description="null: never checked for an update")
+    devices: int
+    last_seen: datetime | None = Field(description="Most recent contact of any of them")
+
+
 class DeviceCreated(DeviceOut):
     token: str = Field(description="Shown once. Store it on the device.")
 

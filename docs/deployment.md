@@ -15,6 +15,8 @@ flowchart LR
 2. Store `OTA_SIGNING_KEY` in a secret manager and inject it at runtime; keep an offline
    backup. Export the public key (`GET /public-key`) into the device build.
 3. Terminate TLS at the proxy; set a request body limit ≥ `MAX_FIRMWARE_MB`.
+   An upload is written to `/tmp` first and then copied to the firmware volume, so both need
+   room for one image. Memory use does not depend on its size.
 4. `./entry.sh up && ./entry.sh health`.
 5. In CI, upload each release build with the API key; activation stays a manual step.
 
@@ -61,8 +63,10 @@ Then move the fleet:
    `OTA_V1_PUBLIC_KEY`, and pass the result as `v1_signature`.
 3. Roll it out with the playbook below. Later releases must contain the agent as well,
    because a late device may skip the bridge.
-4. `GET /api/v1/devices` shows `update_protocol`. When no device is on `v1`, remove
-   `OTA_SIGNING_KEY` and `OTA_V1_PUBLIC_KEY`.
+4. `GET /api/v1/devices/protocols` counts the devices on each protocol. Devices listed under
+   `null` have never checked for an update: find out which firmware they run. When none is on
+   `v1`, set `OTA_V1_ENABLED=false`, remove `OTA_SIGNING_KEY` and `OTA_V1_PUBLIC_KEY`, and
+   restart.
 
 To go back to v0.1.0, run `alembic downgrade 0002` first. That deletes the stored metadata;
 devices that already moved to v2 get no updates until the server is upgraded again.
@@ -84,8 +88,18 @@ Downloads dominate traffic. Multiple API replicas need **shared** storage for
 
 ## Backups
 
-`pg_dump` plus a copy of the firmware volume. Without the volume, releases cannot be
-served; without the database, signatures and inventory are lost.
+```bash
+./entry.sh backup                # writes the database and the firmware images to backups/<time>.tar
+./entry.sh restore <file>        # stops the services, loads the file, starts them again
+```
+
+Run `backup` from cron and copy the files to another machine, together with `.env`: it holds the
+passwords and signing keys, and the backup does not. `restore` keeps the data it replaces in a second database and says
+how to delete it. If the backup cannot be loaded, the current database stays as it is, and `./entry.sh up` starts the services
+again. CI runs both commands on every change.
+
+Without the images, releases cannot be served; without the database, signatures and inventory
+are lost.
 
 After restoring an older backup, publish the newest files from `trust/` again. Devices refuse
 a target list older than one they have seen. The online files correct themselves.

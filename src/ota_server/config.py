@@ -20,12 +20,14 @@ class Settings(BaseSettings):
     ota_v1_public_key: str = Field(
         default="", description="base64 Ed25519 public key, when v1 manifests are signed offline"
     )
+    # Switch off when the whole fleet uses v2: /device/v1/check then offers nothing.
+    ota_v1_enabled: bool = True
     # Signs "this is the latest" and the time, never firmware. The first key that the
     # product's root authorises is used, so list old and new while rotating.
     ota_online_keys: str = Field(default="", description="comma-separated base64 private keys")
     online_metadata_hours: int = Field(default=48, ge=1, le=24 * 30)
     storage_dir: str = "./data/firmware"
-    max_firmware_mb: int = Field(default=64, ge=1, le=2048)
+    max_firmware_mb: int = Field(default=64, ge=1, le=2047)
     public_base_url: str = "http://localhost:8000"
 
     auto_halt_failure_rate: float = Field(default=0.2, gt=0, le=1)

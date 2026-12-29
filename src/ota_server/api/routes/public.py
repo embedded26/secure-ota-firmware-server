@@ -11,6 +11,8 @@ router = APIRouter(tags=["public"])
 def public_key():
     """Key that v1 devices pin. v2 devices pin the product's first root instead."""
     settings = get_settings()
+    if not settings.ota_v1_enabled:
+        raise HTTPException(status.HTTP_410_GONE, "v1 is switched off")
     if not settings.ota_signing_key and settings.ota_v1_public_key:
         return PublicKeyOut(public_key=settings.ota_v1_public_key)
     try:

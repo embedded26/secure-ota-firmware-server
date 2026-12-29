@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from ota_server import __version__
 from ota_server.api.deps import require_api_key
 from ota_server.api.routes import admin, device, health, public, trust
+from ota_server.body_limit import BodyLimitMiddleware
 from ota_server.config import get_settings
 from ota_server.logging_config import configure_logging, log_extra
 
@@ -24,6 +25,8 @@ def create_app() -> FastAPI:
         version=__version__,
         description="Signed firmware releases, staged rollouts and device update API.",
     )
+
+    app.add_middleware(BodyLimitMiddleware)
 
     @app.middleware("http")
     async def request_log(request: Request, call_next):
