@@ -67,7 +67,9 @@ cd secure-ota-firmware-server
 | `trust` | Offline signing tool for root and release keys |
 | `keygen` | Generate a new v1 signing key |
 | `fleet-sim`, `trust-fleet` | Run a simulated device fleet on v1 or v2 |
-| `dev`, `test`, `lint`, `format`, `clean` | Development |
+| `backup`, `restore` | Write the database and images to a file, or replace them with one |
+| `dev`, `test`, `lint`, `format`, `lock` | Development |
+| `clean` | Remove containers, stored data and caches |
 
 ## Documentation
 
