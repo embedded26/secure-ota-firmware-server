@@ -4,6 +4,7 @@
 |---|---|---|
 | `test_units.py` | Unit | SemVer ordering incl. prereleases, invalid versions, sign/verify, tamper detection, canonical encoding, bad keys, rollout stability/monotonicity/distribution, per-release spread, halt rule, blob store + path traversal |
 | `test_api.py` | Integration | Admin auth, upload hashing/signing, duplicate/invalid uploads, full device flow (draft invisible → active → verify signature → download → digest → report → inventory updated), device auth, hardware + min version rules, highest eligible version, lifecycle transitions, 25 % rollout share over 200 devices, auto-halt, token rotation |
+| `test_uploads_and_retirement.py` | Integration | Memory during a 48 MB upload, refused uploads leave no files, simultaneous uploads, body limits with and without API key, switching v1 off, inventory pages |
 | `test_attacks.py` | Attack | Replay, freeze, rollback, mixed files, endless data, harmful offers, each stolen key and what ends the damage, rotations; verdicts compared with the TUF reference client |
 | `test_power_cuts.py` | Fault injection | Power lost during every flash and fuse operation, singly and in pairs |
 | `test_trust_rules.py` | Unit | Each metadata rule broken on its own and signed with the right keys |

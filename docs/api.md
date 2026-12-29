@@ -12,7 +12,8 @@ OpenAPI UI at `/docs`.
 | PATCH | `/api/v1/releases/{id}` | `status`, `rollout_percent`, `notes` |
 | GET | `/api/v1/releases/{id}/stats` | Distinct devices per status and failure rate |
 | POST | `/api/v1/devices` | Register device → returns `token` once |
-| GET | `/api/v1/devices?product&version` | Inventory |
+| GET | `/api/v1/devices?product&version&protocol&after_id&limit` | Inventory, 500 devices per page by default, at most 10,000. For the next page pass the last `id` as `after_id`. `protocol` is `v1`, `v2` or `none` (never checked for an update) |
+| GET | `/api/v1/devices/protocols` | Devices and latest contact per product and update protocol |
 | POST | `/api/v1/devices/{id}/rotate-token` | Issue a new token, old one stops working |
 | DELETE | `/api/v1/devices/{id}` | Remove device |
 
@@ -64,7 +65,7 @@ Design: [update-trust.md](update-trust.md).
 | GET | `/device/v2/metadata/{file}` | Device. `timestamp.json`, `{n}.root.json`, `{n}.snapshot.json`, `{n}.targets.json` |
 | POST | `/device/v2/check` | Device. `{"current_version":"1.0.0","nonce":"<32-64 hex digits>"}` |
 
-v2 devices download and report through the v1 endpoints above.
+v2 devices download and report through the v1 endpoints above, also when `OTA_V1_ENABLED` is off.
 
 ```json
 {
@@ -94,6 +95,7 @@ The offer is a hint. A device acts on it only if the signed target list contains
 | 401 | Wrong API key or device credentials |
 | 404 | Unknown resource, or firmware not available to this device |
 | 409 | Duplicate release/device, invalid status transition, rollout change on revoked release, repeated target list version |
-| 410 | Blob missing on disk (storage problem) |
+| 410 | Blob missing on disk (storage problem); `/device/v1/check` and `/public-key` when `OTA_V1_ENABLED` is off |
+| 413 | Request body larger than 1 MB, or than `MAX_FIRMWARE_MB` for an upload with a valid API key |
 | 422 | Invalid version, empty or oversized image, validation errors, trust metadata that breaks a rule |
 | 503 | Signing key missing or invalid; root or target list expired |

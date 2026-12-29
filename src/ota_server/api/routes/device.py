@@ -24,6 +24,9 @@ def check(
     device.current_version = body.current_version
     device.update_protocol = "v1"
     db.commit()
+    if not settings.ota_v1_enabled:
+        # Not "no update": this device was left behind, and it shows up as v1 in the inventory.
+        raise HTTPException(status.HTTP_410_GONE, "v1 update checks are switched off")
     service = ReleaseService(db, settings)
     release = service.candidate_for(device, body.current_version, lambda r: bool(r.signature))
     if release is None:

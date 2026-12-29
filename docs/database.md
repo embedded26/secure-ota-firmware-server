@@ -55,6 +55,7 @@ erDiagram
 | `ix_releases_product` | Release lookup per product on every device check |
 | `devices.device_uid` unique | Device identity |
 | `uq_trust_product_role_version` | One file per version. Also decides which of two servers renews the online metadata |
+| `ix_events_device_release` | Whether a device was offered a release, on every check and report |
 | `ix_events_release_status` | Release statistics and auto-halt counting |
 
 Firmware binaries are **not** stored in the database. They live in the firmware volume

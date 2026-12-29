@@ -15,10 +15,24 @@ All notable changes are documented here. The format follows
   during every flash operation.
 - `update_protocol` in the device list, to see which devices still use v1.
 - Release upload accepts `v1_signature`, so the v1 key can leave the server.
+- `OTA_V1_ENABLED=false` switches v1 update checks off when the fleet has moved, and
+  `GET /api/v1/devices/protocols` shows when that is.
+- The device list has pages (`after_id`) and a `protocol` filter.
 
 ### Changed
 - `OTA_SIGNING_KEY` is needed only while devices use the v1 API. That API is unchanged.
 - Release upload no longer needs `OTA_SIGNING_KEY` for products with trust metadata.
+- Firmware is copied to storage in pieces. Before, each upload was held in memory and blocked
+  all other requests while it was stored.
+- `MAX_FIRMWARE_MB` is at most 2047, the largest size the database can record.
+
+### Fixed
+- Anyone who could reach the server could fill its disk with a large request, because forms
+  are read before the API key is checked. Such requests now get 413.
+- A refused upload left its image on the volume.
+- Two uploads of the same version at the same moment gave a 500 instead of a 409.
+- Every update check read all events of the release. An index makes that independent of the
+  size of the fleet.
 
 ## [0.1.0] - 2026-12-28
 First tagged release.

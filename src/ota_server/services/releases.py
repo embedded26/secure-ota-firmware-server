@@ -2,8 +2,10 @@
 
 import logging
 from collections.abc import Callable
+from typing import BinaryIO
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ota_server.config import Settings
@@ -11,7 +13,7 @@ from ota_server.db.models import Device, Release, UpdateEvent
 from ota_server.logging_config import log_extra
 from ota_server.services import rollout, signing
 from ota_server.services.semver import Version
-from ota_server.services.storage import BlobStore
+from ota_server.services.storage import BlobStore, BlobTooLargeError
 from ota_server.services.trust import TrustService
 
 log = logging.getLogger(__name__)
@@ -42,7 +44,7 @@ class ReleaseService:
         product: str,
         version: str,
         hw_revisions: list[str],
-        data: bytes,
+        image: BinaryIO,
         notes: str = "",
         min_from_version: str | None = None,
         v1_signature: str | None = None,
@@ -50,10 +52,6 @@ class ReleaseService:
         Version(version)
         if min_from_version:
             Version(min_from_version)
-        if not data:
-            raise ReleaseError("firmware image is empty")
-        if len(data) > self.settings.max_firmware_mb * 1024 * 1024:
-            raise ReleaseError(f"firmware exceeds {self.settings.max_firmware_mb} MB")
         if not hw_revisions:
             raise ReleaseError("at least one hardware revision is required")
         exists = self.db.scalar(
@@ -62,30 +60,50 @@ class ReleaseService:
         if exists:
             raise ReleaseError(f"{product} {version} already exists")
 
-        digest = signing.sha256_hex(data)
-        BlobStore(self.settings.storage_dir).put(digest, data)
-        release = Release(
-            product=product,
-            version=version,
-            hw_revisions=sorted(set(hw_revisions)),
-            min_from_version=min_from_version,
-            sha256=digest,
-            size_bytes=len(data),
-            signature="",
-            notes=notes,
-        )
-        release.signature = self._v1_signature(release, v1_signature)
+        limit_mb = self.settings.max_firmware_mb
+        try:
+            staged = BlobStore(self.settings.storage_dir).stage(image, limit_mb * 1024 * 1024)
+        except BlobTooLargeError:
+            raise ReleaseError(f"firmware exceeds {limit_mb} MB") from None
+        with staged:
+            if not staged.size:
+                raise ReleaseError("firmware image is empty")
+            release = Release(
+                product=product,
+                version=version,
+                hw_revisions=sorted(set(hw_revisions)),
+                min_from_version=min_from_version,
+                sha256=staged.sha256,
+                size_bytes=staged.size,
+                signature="",
+                notes=notes,
+            )
+            release.signature = self._v1_signature(release, v1_signature)
+            staged.keep()
         self.db.add(release)
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError:  # the same version was uploaded twice at the same moment
+            self.db.rollback()
+            raise ReleaseError(f"{product} {version} already exists") from None
         self.db.refresh(release)
         log.info(
             "release created",
-            extra=log_extra(product=product, version=version, sha256=digest, size=len(data)),
+            extra=log_extra(
+                product=product,
+                version=version,
+                sha256=release.sha256,
+                size=release.size_bytes,
+            ),
         )
         return release
 
     def _v1_signature(self, release: Release, supplied: str | None) -> str:
         """Signature for v1 devices, or "" when the release is for v2 devices only."""
+        if not self.settings.ota_v1_enabled:
+            if supplied:
+                raise ReleaseError("v1 is switched off (OTA_V1_ENABLED)")
+            return ""
         if supplied:
             public = self.settings.ota_v1_public_key
             if not public and self.settings.ota_signing_key:

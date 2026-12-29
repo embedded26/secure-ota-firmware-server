@@ -133,8 +133,12 @@ root, so the first root must arrive inside firmware that the old key signs.
 3. Build a **bridge release**: firmware with the new update agent and `1.root.json` compiled
    in. Upload it with a v1 signature, and roll it out in stages as usual.
 4. Each device installs it over v1, then uses only v2 and never accepts a v1 manifest again.
-5. Watch `update_protocol` in the device list. When no device is left on `v1`, remove
-   `OTA_SIGNING_KEY`.
+5. Watch `GET /api/v1/devices/protocols`. When no device is left on `v1`, set
+   `OTA_V1_ENABLED=false` and remove `OTA_SIGNING_KEY`.
+
+A device that comes back later with old firmware gets 410 from `/device/v1/check` and appears
+as `v1` in that list again. To let it move, switch v1 on until it has installed a bridge
+release. The bridge keeps the signature it was uploaded with, so the key is not needed.
 
 Between steps 2 and 5 the v1 key can move off the server too: sign the bridge offline and
 upload the signature with it.

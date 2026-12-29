@@ -15,6 +15,7 @@
 | Wrong hardware variant bricked | `hw_revisions` check on server; v2 devices check the signed list too |
 | Bad release damages fleet | Staged rollout and auto-halt |
 | Admin key leak | Long random key, TLS only, restrict by network; rotate |
+| Disk filled by large requests | Bodies above 1 MB are refused while they arrive, unless they are uploads with a valid API key |
 | Path traversal via digest | Strict hex/length validation in `BlobStore` |
 
 ## Key management

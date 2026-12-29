@@ -17,6 +17,9 @@ curl -s -H "X-API-Key: $API_KEY" localhost:8000/api/v1/releases | jq '.[] | {id,
 | v2 devices report nothing after a check | They refused the metadata. Compare `GET /api/v2/trust/{product}` with the files in `trust/` |
 | Devices get no update | Check status `active`, `rollout_percent`, `hw_revisions`, `min_from_version`, device `product` and reported `current_version` |
 | 503 on upload or `/public-key` | `OTA_SIGNING_KEY` missing/invalid |
+| 410 on `/device/v1/check` | A device with v1 firmware after `OTA_V1_ENABLED=false`. List them with `GET /api/v1/devices?protocol=v1`, switch v1 on until they have installed a bridge release |
+| 413 on upload | Image larger than `MAX_FIRMWARE_MB`, or a wrong API key |
+| `upload-*.tmp` files on the firmware volume | The server was killed during an upload. Delete those older than a day |
 | 410 on download | Firmware volume lost or not mounted; restore volume backup |
 | Device lost its token | `POST /api/v1/devices/{id}/rotate-token`, provision new token |
 | Compromised device | Delete the device or rotate its token |

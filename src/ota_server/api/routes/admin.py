@@ -1,9 +1,10 @@
 """Administrator endpoints (X-API-Key): releases and device registry."""
 
 import secrets
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -15,6 +16,7 @@ from ota_server.schemas import (
     DeviceCreate,
     DeviceCreated,
     DeviceOut,
+    ProtocolCount,
     ReleaseOut,
     ReleaseStats,
     ReleaseUpdate,
@@ -40,7 +42,7 @@ def _release(db: Session, release_id: int) -> Release:
 
 
 @router.post("/releases", response_model=ReleaseOut, status_code=status.HTTP_201_CREATED)
-async def upload_release(
+def upload_release(
     product: str = Form(pattern=r"^[a-zA-Z0-9_.-]+$", max_length=64),
     version: str = Form(max_length=64),
     hw_revisions: str = Form(description="Comma-separated hardware revisions, e.g. 'revA,revB'"),
@@ -53,12 +55,16 @@ async def upload_release(
     db: Session = Depends(get_db),
 ):
     settings = get_settings()
-    limit = settings.max_firmware_mb * 1024 * 1024
-    data = await firmware.read(limit + 1)
     revs = [r.strip() for r in hw_revisions.split(",") if r.strip()]
     try:
         return ReleaseService(db, settings).create(
-            product, version, revs, data, notes, min_from_version or None, v1_signature or None
+            product,
+            version,
+            revs,
+            firmware.file,
+            notes,
+            min_from_version or None,
+            v1_signature or None,
         )
     except SigningError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
@@ -134,15 +140,35 @@ def register_device(body: DeviceCreate, db: Session = Depends(get_db)):
 def list_devices(
     product: str | None = None,
     version: str | None = None,
+    protocol: Literal["v1", "v2", "none"] | None = None,
+    after_id: int = Query(default=0, ge=0, description="The last id of the previous page"),
     limit: int = Query(default=500, ge=1, le=10_000),
     db: Session = Depends(get_db),
 ):
-    q = select(Device).order_by(Device.id)
+    q = select(Device).where(Device.id > after_id).order_by(Device.id)
     if product:
         q = q.where(Device.product == product)
     if version:
         q = q.where(Device.current_version == version)
+    if protocol:
+        q = q.where(Device.update_protocol == (None if protocol == "none" else protocol))
     return db.scalars(q.limit(limit)).all()
+
+
+@router.get("/devices/protocols", response_model=list[ProtocolCount])
+def count_protocols(db: Session = Depends(get_db)):
+    """Devices per product and update protocol: is anything left that needs v1?"""
+    q = (
+        select(
+            Device.product,
+            Device.update_protocol,
+            func.count().label("devices"),
+            func.max(Device.last_seen).label("last_seen"),
+        )
+        .group_by(Device.product, Device.update_protocol)
+        .order_by(Device.product, Device.update_protocol)
+    )
+    return [ProtocolCount(**row._mapping) for row in db.execute(q)]
 
 
 @router.post("/devices/{device_id}/rotate-token", response_model=DeviceCreated)
