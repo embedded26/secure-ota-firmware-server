@@ -9,9 +9,12 @@ router = APIRouter(tags=["public"])
 
 @router.get("/public-key", response_model=PublicKeyOut)
 def public_key():
-    """Public verification key. Devices should pin this at manufacturing time."""
+    """Key that v1 devices pin. v2 devices pin the product's first root instead."""
+    settings = get_settings()
+    if not settings.ota_signing_key and settings.ota_v1_public_key:
+        return PublicKeyOut(public_key=settings.ota_v1_public_key)
     try:
-        key = load_private_key(get_settings().ota_signing_key)
+        key = load_private_key(settings.ota_signing_key)
     except SigningError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
     return PublicKeyOut(public_key=public_key_b64(key))

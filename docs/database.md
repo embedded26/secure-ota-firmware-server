@@ -27,6 +27,7 @@ erDiagram
         varchar hw_revision
         char64 token_hash
         varchar current_version
+        varchar update_protocol
         timestamptz last_seen
         timestamptz created_at
     }
@@ -38,6 +39,14 @@ erDiagram
         varchar detail
         timestamptz ts
     }
+    TRUST_METADATA {
+        int id PK
+        varchar product
+        varchar role
+        int version
+        bytea body
+        timestamptz created_at
+    }
 ```
 
 | Constraint / index | Purpose |
@@ -45,6 +54,7 @@ erDiagram
 | `uq_release_product_version` | One release per product/version |
 | `ix_releases_product` | Release lookup per product on every device check |
 | `devices.device_uid` unique | Device identity |
+| `uq_trust_product_role_version` | One file per version. Also decides which of two servers renews the online metadata |
 | `ix_events_release_status` | Release statistics and auto-halt counting |
 
 Firmware binaries are **not** stored in the database. They live in the firmware volume

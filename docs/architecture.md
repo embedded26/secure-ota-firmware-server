@@ -26,7 +26,9 @@ flowchart TB
     api --> vol
 ```
 
-## Update sequence
+## Update sequence (v1)
+
+The v2 sequence is in [update-trust.md](update-trust.md#update-check).
 
 ```mermaid
 sequenceDiagram
@@ -71,7 +73,7 @@ A device is offered release *R* when all hold:
 
 Among eligible releases the highest version wins.
 
-## Device-side contract
+## Device-side contract (v1)
 
 Devices must:
 
@@ -88,3 +90,4 @@ Devices must:
 - Ed25519 signatures over a manifest ([ADR-0001](adr/0001-ed25519-signed-manifests.md))
 - Deterministic hash bucketing for staged rollouts ([ADR-0002](adr/0002-hash-bucket-rollouts.md))
 - Automatic halting on failure rate ([ADR-0003](adr/0003-automatic-rollout-halt.md))
+- Offline root of trust as a TUF profile ([ADR-0004](adr/0004-offline-root-of-trust.md))

@@ -38,12 +38,14 @@ rates and keeps an **inventory** of device versions and update outcomes.
 | FR-9 | Auto-pause an active release when failures exceed a configured rate after a minimum number of reports. |
 | FR-10 | Release statistics and device inventory filters (product, version). |
 | FR-11 | Publish the verification public key. |
+| FR-12 | Accept trust metadata signed offline, check it, and serve it to devices with a signed time. |
+| FR-13 | Replace any signing key without touching devices. |
 
 ## Non-functional requirements
 
 | ID | Requirement |
 |---|---|
-| NFR-1 | The private signing key never leaves the server environment; devices hold only the public key. |
+| NFR-1 | Keys that can approve firmware are never on the server (v2). The v1 key may be, until the fleet has moved. |
 | NFR-2 | Device tokens are 256-bit random values; only SHA-256 hashes are stored. |
 | NFR-3 | Image storage is atomic (temporary file + rename) and deduplicated by digest. |
 | NFR-4 | Upload size limit (default 64 MB). |
@@ -51,6 +53,7 @@ rates and keeps an **inventory** of device versions and update outcomes.
 
 ## Out of scope
 
-Delta updates, A/B partition handling and bootloader code on the device (the device-side
-verification sequence is documented in [architecture.md](architecture.md#device-side-contract)),
+Delta updates and production firmware for the device. `ota_device` is a model of the update
+agent and boot loader; the contract is in [update-trust.md](update-trust.md) for v2 and in
+[architecture.md](architecture.md#device-side-contract-v1) for v1. Also out of scope:
 hardware security modules and multi-tenant organisations.

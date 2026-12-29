@@ -1,7 +1,7 @@
 """API models."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -62,6 +62,7 @@ class DeviceOut(BaseModel):
     product: str
     hw_revision: str
     current_version: str | None
+    update_protocol: str | None
     last_seen: datetime | None
 
 
@@ -99,6 +100,38 @@ class Manifest(BaseModel):
 class CheckResponse(BaseModel):
     update_available: bool
     manifest: Manifest | None = None
+
+
+class CheckV2Request(CheckRequest):
+    nonce: str = Field(
+        pattern=r"^[0-9a-f]{32,64}$", description="Fresh random bytes, hex. Echoed in `time`."
+    )
+
+
+class Offer(BaseModel):
+    release_id: int
+    target: str = Field(description="Name of the entry in targets.json")
+    url: str
+
+
+class CheckV2Response(BaseModel):
+    update_available: bool
+    offer: Offer | None = None
+    time: dict[str, Any] = Field(description="Signed statement: nonce, time, timestamp version")
+
+
+class TrustBundle(BaseModel):
+    """New root versions in order, and the target list if it changes."""
+
+    roots: list[dict[str, Any]] = Field(default_factory=list, max_length=64)
+    targets: dict[str, Any] | None = None
+
+
+class TrustStatus(BaseModel):
+    product: str
+    versions: dict[str, int]
+    expires: dict[str, datetime]
+    targets: list[str]
 
 
 class ReportRequest(BaseModel):

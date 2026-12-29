@@ -1,6 +1,6 @@
 # ADR-0001: Ed25519-signed manifests
 
-- Status: Accepted
+- Status: Accepted, for v1 devices. [ADR-0004](0004-offline-root-of-trust.md) covers v2
 - Date: 2026-12-01
 
 ## Context

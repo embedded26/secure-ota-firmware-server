@@ -16,7 +16,10 @@ src/ota_server/
     ├── signing.py        Canonical JSON, Ed25519 sign/verify, SHA-256
     ├── rollout.py        Bucketing, halt rule
     ├── storage.py        Content-addressed blob store
-    └── releases.py       ReleaseService: create, candidate_for, record, stats
+    ├── releases.py       ReleaseService: create, candidate_for, record, stats
+    └── trust.py          TrustService: publish, renew, attest_time
+src/ota_trust/            TUF profile, key files, offline signing tool
+src/ota_device/           Simulated device: flash, store, boot, trust, device
 ```
 
 ## Class diagram
@@ -25,7 +28,7 @@ src/ota_server/
 classDiagram
     class ReleaseService {
         +create(product, version, hw_revisions, data, notes, min_from) Release
-        +candidate_for(device, current, hw) Release
+        +candidate_for(device, current, deliverable) Release
         +record(device, release, status, detail)
         +stats(release_id) dict
         -_maybe_halt(release)
@@ -47,7 +50,9 @@ classDiagram
     ReleaseService ..> rollout
 ```
 
-## Signed fields
+## Signed fields (v1)
+
+The v2 metadata is described in [update-trust.md](update-trust.md).
 
 ```json
 {"hw_revisions":["revA","revB"],"min_from_version":null,"product":"sensor-node",

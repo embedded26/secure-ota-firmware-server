@@ -1,6 +1,7 @@
 """Release creation, selection of the update for a device, and outcome reporting."""
 
 import logging
+from collections.abc import Callable
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -11,6 +12,7 @@ from ota_server.logging_config import log_extra
 from ota_server.services import rollout, signing
 from ota_server.services.semver import Version
 from ota_server.services.storage import BlobStore
+from ota_server.services.trust import TrustService
 
 log = logging.getLogger(__name__)
 
@@ -20,15 +22,14 @@ class ReleaseError(ValueError):
 
 
 def signed_fields(release: Release) -> dict:
-    """The exact fields covered by the signature. Devices rebuild this dict to verify."""
-    return {
-        "product": release.product,
-        "version": release.version,
-        "sha256": release.sha256,
-        "size_bytes": release.size_bytes,
-        "hw_revisions": sorted(release.hw_revisions),
-        "min_from_version": release.min_from_version,
-    }
+    return signing.manifest_fields(
+        release.product,
+        release.version,
+        release.sha256,
+        release.size_bytes,
+        release.hw_revisions,
+        release.min_from_version,
+    )
 
 
 class ReleaseService:
@@ -44,6 +45,7 @@ class ReleaseService:
         data: bytes,
         notes: str = "",
         min_from_version: str | None = None,
+        v1_signature: str | None = None,
     ) -> Release:
         Version(version)
         if min_from_version:
@@ -72,8 +74,7 @@ class ReleaseService:
             signature="",
             notes=notes,
         )
-        key = signing.load_private_key(self.settings.ota_signing_key)
-        release.signature = signing.sign(key, signed_fields(release))
+        release.signature = self._v1_signature(release, v1_signature)
         self.db.add(release)
         self.db.commit()
         self.db.refresh(release)
@@ -83,8 +84,32 @@ class ReleaseService:
         )
         return release
 
-    def candidate_for(self, device: Device, current: str) -> Release | None:
-        """Highest active release newer than `current` that this device may install."""
+    def _v1_signature(self, release: Release, supplied: str | None) -> str:
+        """Signature for v1 devices, or "" when the release is for v2 devices only."""
+        if supplied:
+            public = self.settings.ota_v1_public_key
+            if not public and self.settings.ota_signing_key:
+                key = signing.load_private_key(self.settings.ota_signing_key)
+                public = signing.public_key_b64(key)
+            if not public:
+                raise ReleaseError("set OTA_V1_PUBLIC_KEY to accept offline v1 signatures")
+            if not signing.verify(public, signed_fields(release), supplied):
+                raise ReleaseError("v1_signature does not match this release")
+            return supplied
+        if not self.settings.ota_signing_key and TrustService(self.db, self.settings).has_root(
+            release.product
+        ):
+            return ""
+        key = signing.load_private_key(self.settings.ota_signing_key)
+        return signing.sign(key, signed_fields(release))
+
+    def candidate_for(
+        self, device: Device, current: str, deliverable: Callable[[Release], bool]
+    ) -> Release | None:
+        """Highest active release newer than `current` that this device may install.
+
+        `deliverable` tells whether the device's protocol can prove the release authentic.
+        """
         cur = Version(current)
         releases = self.db.scalars(
             select(Release).where(Release.product == device.product, Release.status == "active")
@@ -93,6 +118,7 @@ class ReleaseService:
             r
             for r in releases
             if Version(r.version) > cur
+            and deliverable(r)
             and device.hw_revision in r.hw_revisions
             and (r.min_from_version is None or cur >= Version(r.min_from_version))
             and rollout.in_rollout(device.device_uid, r.id, r.rollout_percent)

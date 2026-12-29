@@ -1,4 +1,4 @@
-"""Ed25519 manifest signing.
+"""Ed25519 signing of v1 manifests. Trust metadata (v2) lives in `ota_trust`.
 
 The server signs a canonical JSON manifest. Devices hold only the public key and verify
 the signature, then verify the SHA-256 of the downloaded image against the manifest
@@ -8,6 +8,7 @@ before installing.
 import base64
 import hashlib
 import json
+from collections.abc import Iterable
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -45,6 +46,25 @@ def public_key_b64(key: Ed25519PrivateKey) -> str:
 
 def sign(key: Ed25519PrivateKey, manifest: dict) -> str:
     return base64.b64encode(key.sign(canonical(manifest))).decode()
+
+
+def manifest_fields(
+    product: str,
+    version: str,
+    sha256: str,
+    size_bytes: int,
+    hw_revisions: Iterable[str],
+    min_from_version: str | None,
+) -> dict:
+    """The exact fields covered by a v1 signature. Devices rebuild this dict to verify."""
+    return {
+        "product": product,
+        "version": version,
+        "sha256": sha256,
+        "size_bytes": size_bytes,
+        "hw_revisions": sorted(hw_revisions),
+        "min_from_version": min_from_version,
+    }
 
 
 def verify(public_b64: str, manifest: dict, signature_b64: str) -> bool:

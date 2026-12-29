@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from ota_server import __version__
 from ota_server.api.deps import require_api_key
-from ota_server.api.routes import admin, device, health, public
+from ota_server.api.routes import admin, device, health, public, trust
 from ota_server.config import get_settings
 from ota_server.logging_config import configure_logging, log_extra
 
@@ -51,7 +51,9 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     secured = [Depends(require_api_key)]
     app.include_router(admin.router, dependencies=secured)
+    app.include_router(trust.admin_router, dependencies=secured)
     app.include_router(device.router)
+    app.include_router(trust.device_router)
     app.include_router(public.router)
     return app
 

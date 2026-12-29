@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -49,6 +50,8 @@ class Device(Base):
     hw_revision: Mapped[str] = mapped_column(String(32), nullable=False)
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     current_version: Mapped[str | None] = mapped_column(String(64))
+    # "v1" or "v2": the API of the last update check. Shows when v1 can be switched off.
+    update_protocol: Mapped[str | None] = mapped_column(String(8))
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -63,3 +66,20 @@ class UpdateEvent(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     detail: Mapped[str] = mapped_column(String(255), default="", nullable=False)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TrustMetadata(Base):
+    """Signed TUF files, stored as the exact bytes that devices download."""
+
+    __tablename__ = "trust_metadata"
+    # Two servers that sign at the same moment get a conflict here, not two versions.
+    __table_args__ = (
+        UniqueConstraint("product", "role", "version", name="uq_trust_product_role_version"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    product: Mapped[str] = mapped_column(String(64), nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    body: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

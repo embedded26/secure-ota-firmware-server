@@ -46,6 +46,9 @@ async def upload_release(
     hw_revisions: str = Form(description="Comma-separated hardware revisions, e.g. 'revA,revB'"),
     notes: str = Form(default="", max_length=4000),
     min_from_version: str | None = Form(default=None),
+    v1_signature: str | None = Form(
+        default=None, max_length=128, description="Offline signature for v1 devices"
+    ),
     firmware: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
@@ -55,7 +58,7 @@ async def upload_release(
     revs = [r.strip() for r in hw_revisions.split(",") if r.strip()]
     try:
         return ReleaseService(db, settings).create(
-            product, version, revs, data, notes, min_from_version or None
+            product, version, revs, data, notes, min_from_version or None, v1_signature or None
         )
     except SigningError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None

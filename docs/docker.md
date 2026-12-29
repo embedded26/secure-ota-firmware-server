@@ -18,7 +18,10 @@
 | Variable | Default | Description |
 |---|---|---|
 | `API_KEY` | generated | Admin key |
-| `OTA_SIGNING_KEY` | generated | base64 32-byte Ed25519 private key; **back it up securely** |
+| `OTA_SIGNING_KEY` | generated | v1: base64 32-byte Ed25519 private key; **back it up securely**. Empty once all devices use v2 |
+| `OTA_V1_PUBLIC_KEY` | empty | v1: public key, when manifests are signed offline |
+| `OTA_ONLINE_KEYS` | generated | v2: base64 Ed25519 private keys, comma-separated. Sign freshness and time, never firmware |
+| `ONLINE_METADATA_HOURS` | 48 | v2: lifetime of `snapshot` and `timestamp`, renewed after half of it |
 | `STORAGE_DIR` | /data/firmware | Image storage path |
 | `MAX_FIRMWARE_MB` | 64 | Upload limit |
 | `PUBLIC_BASE_URL` | http://localhost:8000 | Base for download URLs in manifests |
@@ -26,5 +29,6 @@
 | `AUTO_HALT_MIN_REPORTS` | 10 | Minimum reports before the rule applies |
 | `DATABASE_URL`, `POSTGRES_*`, `LOG_LEVEL`, `API_PORT` | | As usual |
 
-`./entry.sh keygen` replaces the signing key. Devices that pinned the old public key will
-reject new manifests, so key rotation must be planned (see [security.md](security.md)).
+`./entry.sh keygen` replaces the v1 signing key. Devices that pinned the old public key will
+reject new manifests, so it is for new installations only. v2 keys can be replaced at any time, see
+[runbook.md](runbook.md).
