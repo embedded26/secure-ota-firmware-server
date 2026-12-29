@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from securesystemslib.exceptions import FormatError
 from securesystemslib.formats import encode_canonical
 from securesystemslib.signer import CryptoSigner, Key, SSlibKey
 from tuf.api.exceptions import RepositoryError
@@ -64,7 +65,10 @@ def parse_time(text: object) -> datetime:
 
 def canonical(data: Any) -> bytes:
     """OLPC canonical JSON, the byte string that TUF signs."""
-    text = encode_canonical(data)
+    try:
+        text = encode_canonical(data)
+    except FormatError as exc:  # such as a fraction, which this format does not have
+        raise ProfileError(f"not canonical JSON: {exc}") from None
     assert text is not None
     return text.encode()
 

@@ -284,6 +284,12 @@ def test_publishing_needs_the_api_key(client, vendor):
     assert client.get("/api/v2/online-keys").status_code == 401
 
 
+@pytest.mark.parametrize("value", [1.5, 1e300, [[0.1]]])
+def test_refuses_numbers_that_cannot_be_signed(client, value):
+    r = client.post("/api/v2/trust/node", json={"roots": [{"signed": value}]})
+    assert r.status_code == 422
+
+
 def test_refuses_target_lists_that_devices_could_not_use(client, vendor):
     vendor.add("1.1.0")
     refuse(client, vendor, "upload the image")

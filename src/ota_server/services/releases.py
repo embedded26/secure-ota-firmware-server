@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable
 from typing import BinaryIO
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -49,9 +49,9 @@ class ReleaseService:
         min_from_version: str | None = None,
         v1_signature: str | None = None,
     ) -> Release:
-        Version(version)
+        version = str(Version(version))  # without the spaces around it
         if min_from_version:
-            Version(min_from_version)
+            min_from_version = str(Version(min_from_version))
         if not hw_revisions:
             raise ReleaseError("at least one hardware revision is required")
         exists = self.db.scalar(
@@ -199,11 +199,18 @@ class ReleaseService:
             self.settings.auto_halt_failure_rate,
             self.settings.auto_halt_min_reports,
         ):
-            release.status = "paused"
-            release.status_reason = (
-                f"auto-halted: {failures} failures / {failures + successes} reports"
+            reason = f"auto-halted: {failures} failures / {failures + successes} reports"
+            # Only if it is still active: it may have been revoked since it was read, and a
+            # paused release can be activated again.
+            halted = self.db.scalar(
+                update(Release)
+                .where(Release.id == release.id, Release.status == "active")
+                .values(status="paused", status_reason=reason)
+                .returning(Release.id)
             )
             self.db.commit()
+            if halted is None:
+                return
             log.warning(
                 "release auto-halted",
                 extra=log_extra(release_id=release.id, failures=failures, successes=successes),

@@ -45,7 +45,7 @@ class DeviceCreate(BaseModel):
     device_uid: str = Field(min_length=3, max_length=64, pattern=NAME)
     product: str = Field(min_length=1, max_length=64, pattern=NAME)
     hw_revision: str = Field(min_length=1, max_length=32, pattern=NAME)
-    current_version: str | None = None
+    current_version: str | None = Field(default=None, max_length=64)
 
     @field_validator("current_version")
     @classmethod
@@ -78,7 +78,7 @@ class DeviceCreated(DeviceOut):
 
 
 class CheckRequest(BaseModel):
-    current_version: str
+    current_version: str = Field(max_length=64)
     hw_revision: str | None = Field(
         default=None,
         max_length=32,
