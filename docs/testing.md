@@ -57,6 +57,11 @@ erase. Firmware that implements the protocol needs its own tests on hardware.
 The simulator implements the device-side verification sequence, so it doubles as a
 reference for firmware developers.
 
+## Simulated equipment
+
+CI also updates two simulated fleets over HTTP, one with signed metadata, and expects the server to stop a
+release that most devices cannot start.
+
 ## PostgreSQL
 
 The suite uses SQLite by default. CI also runs it on PostgreSQL 16, the deployed database,

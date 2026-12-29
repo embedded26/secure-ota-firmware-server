@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 ### Added
+- CI updates two simulated fleets and expects the server to stop a bad release by itself.
 - `/metrics` in the Prometheus format, with the API key. Requests that crash are now logged and counted.
 - CI scans the image for known vulnerabilities, checks the code for security mistakes and fails if test
   coverage drops. A release needs matching versions and a changelog section, and its image has a
