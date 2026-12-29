@@ -88,8 +88,18 @@ Downloads dominate traffic. Multiple API replicas need **shared** storage for
 
 ## Backups
 
-`pg_dump` plus a copy of the firmware volume. Without the volume, releases cannot be
-served; without the database, signatures and inventory are lost.
+```bash
+./entry.sh backup                # writes the database and the firmware images to backups/<time>.tar
+./entry.sh restore <file>        # stops the services, loads the file, starts them again
+```
+
+Run `backup` from cron and copy the files to another machine, together with `.env`: it holds the
+passwords and signing keys, and the backup does not. `restore` keeps the data it replaces in a second database and says
+how to delete it. If the backup cannot be loaded, the current database stays as it is, and `./entry.sh up` starts the services
+again. CI runs both commands on every change.
+
+Without the images, releases cannot be served; without the database, signatures and inventory
+are lost.
 
 After restoring an older backup, publish the newest files from `trust/` again. Devices refuse
 a target list older than one they have seen. The online files correct themselves.

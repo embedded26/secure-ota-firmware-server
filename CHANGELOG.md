@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 ### Added
+- `./entry.sh backup` and `restore` for the database and the firmware images, tested in CI.
 - Offline root of trust for updates, as a profile of The Update Framework: root and release
   keys stay off the server, keys have IDs and successors, and metadata expires.
 - `/device/v2/check` with a signed time bound to the device's nonce, `/device/v2/metadata`,

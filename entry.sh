@@ -73,6 +73,8 @@ Develop (local)
   lock         Regenerate the pinned requirements*.txt from requirements*.in (needs uv)
 
 Maintenance
+  backup       Write the database and firmware images to a file (optionally: ./entry.sh backup <file>)
+  restore      Replace the database and firmware images with a backup: ./entry.sh restore <file>
   clean        Stop the stack and remove volumes, caches and the virtualenv
 EOF
 }
@@ -85,6 +87,47 @@ cmd_restart() { $COMPOSE restart; }
 cmd_logs()    { $COMPOSE logs -f "$@"; }
 cmd_ps()      { $COMPOSE ps; }
 cmd_migrate() { $COMPOSE exec api alembic upgrade head; }
+cmd_backup() {
+  local file; file="${1:-backups/$(date +%Y-%m-%d_%H%M%S).tar}"
+  local parts; parts="$(mktemp -d)"
+  mkdir -p "$(dirname "$file")"
+  # -T: with a terminal attached, Docker changes bytes of the output and the backup is useless.
+  $COMPOSE exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$parts/db.dump"
+  # After the database, so that every release in it has its image.
+  $COMPOSE exec -T api tar -C "/data/firmware" --exclude 'upload-*.tmp' -cf - . > "$parts/firmware.tar"
+  $COMPOSE exec -T db pg_restore --list < "$parts/db.dump" > /dev/null || die "The backup cannot be read"
+  tar -C "$parts" -cf "$file" db.dump firmware.tar
+  rm "$parts/db.dump" "$parts/firmware.tar" && rmdir "$parts"
+  log "Backup written to $file. It holds device token hashes, so keep it private"
+}
+# Loads the backup beside the current database and swaps the two only when that has worked.
+cmd_restore() {
+  local file="${1:-}"
+  [[ -f "$file" ]] || die "Usage: ./entry.sh restore <file>"
+  ensure_env
+  local parts; parts="$(mktemp -d)"
+  tar -C "$parts" -xf "$file" db.dump firmware.tar || die "$file is not a backup of this service"
+  $COMPOSE stop
+  $COMPOSE up -d --wait db
+  # Images are named by their content, so adding them never changes one that is there.
+  $COMPOSE run --rm -T --no-deps --entrypoint tar api -C /data/firmware -xf - < "$parts/firmware.tar"
+  $COMPOSE exec -T db sh -c '
+    set -eu
+    dropdb -U "$POSTGRES_USER" --if-exists restoring
+    createdb -U "$POSTGRES_USER" restoring
+    pg_restore -U "$POSTGRES_USER" -d restoring --exit-on-error --no-owner' < "$parts/db.dump"
+  local kept; kept="before_restore_$(date +%Y%m%d_%H%M%S)"
+  $COMPOSE exec -T -e KEPT="$kept" db sh -c '
+    set -eu
+    psql -U "$POSTGRES_USER" -d restoring -v ON_ERROR_STOP=1 -qc "SELECT 1 FROM alembic_version" > /dev/null
+    psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -q \
+      -c "ALTER DATABASE \"$POSTGRES_DB\" RENAME TO $KEPT" \
+      -c "ALTER DATABASE restoring RENAME TO \"$POSTGRES_DB\""'
+  rm "$parts/db.dump" "$parts/firmware.tar" && rmdir "$parts"
+  $COMPOSE up -d   # the api applies newer migrations, if there are any
+  log "Restored. The previous data is still in database $kept. When you no longer need it:"
+  log "  docker compose exec db sh -c 'dropdb -U \"\$POSTGRES_USER\" $kept'"
+}
 cmd_health()  {
   local port; port="$(grep -E '^API_PORT=' .env 2>/dev/null | cut -d= -f2)"; port="${port:-8000}"
   curl -fsS "http://localhost:$port/health/live" && echo

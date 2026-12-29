@@ -103,3 +103,28 @@ jobs:
           tags: secure-ota-firmware-server:ci
       - name: Validate compose file
         run: cp .env.example .env && docker compose config -q
+      - name: Back up a running stack, lose the data and restore it
+        run: |
+          docker compose down -v 2> /dev/null; rm .env
+          ./entry.sh up
+          URL=http://localhost:8000 KEY="$(grep '^API_KEY=' .env | cut -d= -f2)"
+          ready() { curl -fsS --retry 40 --retry-delay 3 --retry-all-errors "$URL/health/ready" > /dev/null; }
+          data()  { curl -fsS -H "X-API-Key: $KEY" "$URL/api/v1/releases" | jq -Sc '.'; }
+          ready
+          curl -fsS -H "X-API-Key: $KEY" -F product=node -F version=1.0.0 -F hw_revisions=revA \
+            -F firmware=@README.md "$URL/api/v1/releases" > /dev/null
+          before="$(data)"
+          test "$(jq length <<< "$before")" -gt 0
+          ./entry.sh backup saved.backup
+          docker compose down -v
+          docker compose up -d
+          ready
+          test "$(data)" = "[]"
+          ./entry.sh restore saved.backup
+          ready
+          test "$(data)" = "$before"
+          sha="$(jq -r '.[0].sha256' <<< "$before")"
+          docker compose exec -T api sha256sum "/data/firmware/${sha:0:2}/$sha.bin" | grep "^$sha"
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs --tail 60
