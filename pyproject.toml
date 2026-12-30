@@ -1,6 +1,6 @@
 [project]
 name = "secure-ota-firmware-server"
-version = "0.1.0"
+version = "3.0.0"
 description = "Signed, staged over-the-air firmware update server for embedded device fleets"
 readme = "README.md"
 requires-python = ">=3.11"
