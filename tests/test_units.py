@@ -1,9 +1,12 @@
 import base64
 import io
+import json
+import logging
 import os
 
 import pytest
 
+from ota_server.logging_config import JsonFormatter, log_extra
 from ota_server.services import rollout, signing
 from ota_server.services.semver import Version, is_valid
 from ota_server.services.storage import BlobStore, BlobTooLargeError
@@ -88,3 +91,13 @@ def test_blob_store(tmp_path):
     assert [p for p in tmp_path.rglob("*") if p.is_file()] == [path]
     with pytest.raises(ValueError):
         store.path_for("../../etc/passwd")
+
+
+def test_a_logged_value_cannot_start_a_new_log_line():
+    value = 'pump\r\n{"level": "INFO", "msg": "release revoked"}\u2028'
+    record = logging.makeLogRecord({"msg": "release created", **log_extra(product=value)})
+
+    line = JsonFormatter().format(record)
+
+    assert len(line.splitlines()) == 1
+    assert json.loads(line)["product"] == value
