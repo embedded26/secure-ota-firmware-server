@@ -24,6 +24,9 @@ All notable changes are documented here. The format follows
 - `OTA_V1_ENABLED=false` switches v1 update checks off when the fleet has moved, and
   `GET /api/v1/devices/protocols` shows when that is.
 - The device list has pages (`after_id`) and a `protocol` filter.
+- A release workflow that builds and signs everything for a tag and leaves a draft, which a person reads and publishes. It can be rehearsed.
+- CodeQL and a check of new dependencies on every pull request.
+- Issue forms, and release notes in `docs/releases/`.
 
 ### Changed
 - Containers of this project run without extra Linux rights, and their logs are limited to 50 MB each.
