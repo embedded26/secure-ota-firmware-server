@@ -11,13 +11,13 @@ import subprocess
 import sys
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from ota_device.boot import Image
-from ota_device.device import Device
+from ota_device.device import Device, ReportRefused
 from ota_device.trust import Rejected
 from ota_server.config import get_settings
-from ota_server.db.models import TrustMetadata
+from ota_server.db.models import TrustMetadata, UpdateEvent
 from ota_server.services import signing
 from ota_server.services.trust import TrustService
 from ota_trust import cli, profile
@@ -113,6 +113,8 @@ class Http:
     def report(self, release_id, status, detail):
         body = {"release_id": release_id, "status": status, "detail": detail}
         r = self.client.post("/device/v1/report", json=body, headers=self.headers)
+        if r.status_code == 404:
+            raise ReportRefused
         assert r.status_code == 202, r.text
 
 
@@ -139,6 +141,54 @@ def test_update_over_http(client, vendor):
     assert unit.version == "1.1.0" and unit.counter.value == 3
     known = client.get("/api/v1/devices").json()[0]
     assert known["current_version"] == "1.1.0" and known["update_protocol"] == "v2"
+
+
+def test_a_refused_report_does_not_block_the_next_update(client, vendor, db):
+    headers, _ = register(client)
+    unit = device(vendor)
+    release(client, vendor, "1.1.0")
+    publish(client, vendor)
+
+    class Restored(Http):
+        """The server goes back to a backup from before the offer while the device restarts."""
+
+        def firmware(self, offer):
+            yield from super().firmware(offer)
+            db.execute(delete(UpdateEvent))
+            db.commit()
+
+    assert unit.power_on(Restored(client, headers)) == "up-to-date"
+    assert unit.version == "1.1.0"
+    assert unit.bootloader.state["result"] is None
+
+    release(client, vendor, "1.2.0")
+    publish(client, vendor, first_root=2)
+    assert unit.power_on(Http(client, headers)) == "up-to-date"
+    assert unit.version == "1.2.0"
+
+
+def test_a_report_that_failed_is_sent_after_the_next_reset(client, vendor):
+    headers, _ = register(client)
+    unit = device(vendor)
+    release(client, vendor, "1.1.0")
+    publish(client, vendor)
+
+    class Lost(Http):
+        def report(self, *args):
+            raise ConnectionError
+
+    assert unit.power_on(Lost(client, headers)) == "up-to-date"
+    assert unit.bootloader.state["result"] is not None
+    events = []
+
+    class Recording(Http):
+        def report(self, *args):
+            events.append(args)
+            super().report(*args)
+
+    unit.power_on(Recording(client, headers))
+    unit.power_on(Recording(client, headers))
+    assert [status for _, status, _ in events] == ["installed"]
 
 
 def test_reference_client_accepts_the_served_files(client, vendor):
