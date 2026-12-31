@@ -83,7 +83,8 @@ Devices must:
 3. Refuse the image if SHA-256 or size differ from the signed fields.
 4. Refuse downgrades (compare versions locally too).
 5. Install into an inactive slot and keep the previous image for rollback.
-6. Report the outcome.
+6. Report the outcome. A report that fails must never hold up the next check. Send it again later,
+   and drop it on 404: a server restored from a backup does not know older offers.
 
 ## Key decisions
 

@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+### Fixed
+- The reference device keeps updating when the server refuses its report. It stopped at the report
+  after every reset, for example once the server had been restored from an older backup.
+
 ## [3.0.0] - 2026-12-30
 ### Added
 - CI updates two simulated fleets and expects the server to stop a bad release by itself.

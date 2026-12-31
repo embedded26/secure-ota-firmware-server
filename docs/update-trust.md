@@ -103,6 +103,7 @@ bits. A cut can leave a page half programmed or a sector half erased.
 | Image | Written to the spare slot; the hash is taken by reading flash back, not from the network buffer |
 | Trial boot | Attempts are counted *before* jumping to the new image, so a crash loop ends in a return to the old one |
 | Security counter | Raised only *after* the new image is confirmed. The other order can brick: a cut in between would leave the old image below the counter and the new one unconfirmed |
+| Outcome report | Kept until the server has it, and sent again after a reset. It never holds up the next check, and a 404 drops it |
 
 ## Known limits
 

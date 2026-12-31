@@ -12,6 +12,10 @@ from ota_server.services.semver import Version
 MAX_FAILURES = 3
 
 
+class ReportRefused(Exception):
+    """The server answered, but does not know this device or release and never will."""
+
+
 class UpdateTransport(Transport, Protocol):
     def firmware(self, offer: dict[str, Any]) -> Iterator[bytes]: ...
 
@@ -108,10 +112,19 @@ class Device:
         raise AssertionError("the device keeps resetting")
 
     def _report(self, transport: UpdateTransport) -> None:
-        """Tell the server about the last trial. May repeat after a cut, never gets lost."""
+        """Tell the server about the last trial. May repeat after a cut.
+
+        A report that cannot be delivered never holds up the update that may repair the device. It
+        is sent again after the next reset, unless the server refuses it for good.
+        """
         result = self.bootloader.state["result"]
         if result:
-            transport.report(result[0], result[1], "")
+            try:
+                transport.report(result[0], result[1], "")
+            except ReportRefused:
+                pass  # for example a server restored from a backup older than the offer
+            except OSError:
+                return
             self.bootloader.result_reported()
 
     def _update(self, transport: UpdateTransport) -> str:

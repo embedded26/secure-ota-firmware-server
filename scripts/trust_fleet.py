@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from fleet_simulator import API_KEY, API_URL, admin, request  # noqa: E402
 
 from ota_device.boot import Image  # noqa: E402
-from ota_device.device import Device  # noqa: E402
+from ota_device.device import Device, ReportRefused  # noqa: E402
 from ota_device.trust import Rejected  # noqa: E402
 from ota_trust import cli  # noqa: E402
 
@@ -62,7 +62,12 @@ class Http:
 
     def report(self, release_id, status, detail):
         body = {"release_id": release_id, "status": status, "detail": detail}
-        request("POST", "/device/v1/report", body=body, headers=self.headers)
+        try:
+            request("POST", "/device/v1/report", body=body, headers=self.headers)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                raise ReportRefused from None
+            raise
 
 
 def tool(command, *args):
