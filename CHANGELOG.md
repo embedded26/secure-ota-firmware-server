@@ -10,6 +10,10 @@ All notable changes are documented here. The format follows
   after every reset, for example once the server had been restored from an older backup.
 - `entry.sh` and the container start in a clone on Windows. Git changed the line endings of the scripts.
 
+### Security
+- The [OpenSSF Scorecard](https://scorecard.dev) rates the protection of this repository every week, and the README shows the result.
+- The base image is pinned by its digest, so a build always starts from the same image. Dependabot updates it.
+
 ## [3.0.0] - 2026-12-30
 ### Added
 - CI updates two simulated fleets and expects the server to stop a bad release by itself.
