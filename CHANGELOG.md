@@ -8,6 +8,7 @@ All notable changes are documented here. The format follows
 ### Fixed
 - The reference device keeps updating when the server refuses its report. It stopped at the report
   after every reset, for example once the server had been restored from an older backup.
+- `entry.sh` and the container start in a clone on Windows. Git changed the line endings of the scripts.
 
 ## [3.0.0] - 2026-12-30
 ### Added
